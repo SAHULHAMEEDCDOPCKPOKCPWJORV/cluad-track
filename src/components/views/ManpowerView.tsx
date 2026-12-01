@@ -261,7 +261,7 @@ export default function ManpowerView() {
       {!views.length ? (
         <Empty icon={<HardHat className="h-8 w-8" />} title="No Civil & Site Execution activities" text="This project's Master Schedule has no activity in a Civil or Site Execution section yet. Activities appear here automatically when they are added there." />
       ) : tab === 'summary' ? (
-        <ManpowerSheet views={filtered} canEdit={canEdit} today={today} from={from} to={to} holidays={holidays} queue={queue} onActivity={(id, p) => void setActivity(id, p)} onOpen={setDetail} />
+        <ManpowerSheet views={filtered} canEdit={canEdit} today={today} queue={queue} onActivity={(id, p) => void setActivity(id, p)} onOpen={setDetail} />
       ) : tab === 'timeline' ? (
         <Timeline views={filtered} canEdit={canEdit} today={today} from={from} to={to} holidays={holidays} queue={queue} onOpen={setDetail} />
       ) : tab === 'reports' ? (
@@ -329,16 +329,25 @@ const cellB = 'border-b border-r border-slate-600/70';
 /** Cells you can type into are lighter than the locked ones. */
 const editBg = 'bg-[#1c2a45]';
 
-function DayCell({ activityId, activityName, day, canEdit, today, queue, r, c }: { activityId: string; activityName: string; day: DayRow | undefined; canEdit: boolean; today: string; queue: (e: ManpowerEntry) => void; r: number; c: number }) {
-  if (!day) return <td className={clsx(cellB, 'bg-[#0b111c] text-center text-xs text-slate-600')} title="Outside this activity's actual dates">-</td>;
+/** One day of one activity: the date on top, the actual manpower typed in below. */
+function DayCell({ activityId, activityName, day, canEdit, today, queue, r, c }: { activityId: string; activityName: string; day: DayRow; canEdit: boolean; today: string; queue: (e: ManpowerEntry) => void; r: number; c: number }) {
   const off = day.kind !== 'work';
   const actual = day.record?.actual ?? null;
   const name = day.kind === 'sunday' ? 'SUNDAY' : day.holidayName;
+  const isToday = day.date === today;
+  const head = (
+    <div title={`${day.weekday} ${dmy(day.date)}${name ? ` · ${name}` : ''}`}
+      className={clsx('whitespace-nowrap border-b px-1 py-0.5 text-center text-[11px] font-bold',
+        off ? 'border-rose-400/40 bg-rose-700 text-white' : 'border-[#2d4c84] bg-[#14305e] text-white', isToday && 'outline outline-2 -outline-offset-2 outline-emerald-400')}>
+      {day.kind === 'holiday' ? 'HOL' : day.weekday.slice(0, 3)} <span className="font-mono">{day.date.slice(8, 10)}-{day.date.slice(5, 7)}</span>
+    </div>
+  );
   if (!day.open) {
     return (
-      <td className={clsx(cellB, 'bg-rose-500/20 text-center')} title={`${name}: closed${canEdit && day.date <= today ? '. Click + to open it as a work day.' : ''}`}>
-        <div className="flex h-9 items-center justify-center gap-1 text-[11px] font-semibold text-rose-200">
-          {actual != null ? <span className="font-mono text-[13px]">{actual}</span> : <span>{day.kind === 'sunday' ? 'SUN' : 'HOL'}</span>}
+      <td data-date={day.date} className={clsx(cellB, 'min-w-[92px] bg-rose-500/20 p-0 align-top')}>
+        {head}
+        <div className="flex h-9 items-center justify-center gap-1 text-[11px] font-semibold text-rose-200" title={`${name}: closed${canEdit && day.date <= today ? '. Click + to open it as a work day.' : ''}`}>
+          {actual != null ? <span className="font-mono text-[13px]">{actual}</span> : <span className="max-w-[56px] truncate">{day.kind === 'sunday' ? 'SUNDAY' : day.holidayName}</span>}
           {canEdit && day.date <= today && (
             <button aria-label={`Open ${name} ${dmy(day.date)} as a work day for ${activityName}`} onClick={() => queue({ activityId, date: day.date, offDayWork: true })}
               className="rounded border border-rose-400/60 px-1 leading-4 text-rose-100 hover:bg-rose-500/40"><Plus className="h-3 w-3" /></button>
@@ -351,9 +360,9 @@ function DayCell({ activityId, activityName, day, canEdit, today, queue, r, c }:
   const p = manpowerPct(day.planned, actual);
   const b = bandOf(p);
   return (
-    <td className={clsx(cellB, 'p-0', off ? 'bg-rose-500/25' : day.outOfRange ? 'bg-amber-500/15' : !canEdit || day.date > today ? 'bg-[#141d2e]' : editBg)}>
+    <td data-date={day.date} className={clsx(cellB, 'min-w-[92px] p-0 align-top', off ? 'bg-rose-500/25' : !canEdit || future ? 'bg-[#141d2e]' : editBg)}>
+      {head}
       <GridInput kind="number" r={r} c={c} label={`Actual manpower ${activityName} ${dmy(day.date)}`} value={actual} disabled={!canEdit || future}
-        placeholder={future ? '' : undefined}
         title={future ? 'Future date: actual manpower is entered on the day' : `${dmy(day.date)} · planned ${fmtCount(day.planned)}${p != null ? ` · ${fmtPct(p)}` : ''}`}
         className={b === 'red' ? 'text-rose-300' : b === 'orange' ? 'text-amber-200' : undefined}
         onCommit={(val) => queue({ activityId, date: day.date, actual: val as number | null })} />
@@ -361,43 +370,17 @@ function DayCell({ activityId, activityName, day, canEdit, today, queue, r, c }:
   );
 }
 
-const MAX_DAYS = 400;
 const W_SNO = 56;
 const W_ACT = 250;
 
-function ManpowerSheet({ views, canEdit, today, from, to, holidays, queue, onActivity, onOpen }: {
-  views: ActivityView[]; canEdit: boolean; today: string; from: string; to: string; holidays: CompanyHoliday[];
+function ManpowerSheet({ views, canEdit, today, queue, onActivity, onOpen }: {
+  views: ActivityView[]; canEdit: boolean; today: string;
   queue: (e: ManpowerEntry) => void; onActivity: (id: string, patch: { siteIncharge?: string | null; plannedManpower?: number | null }) => void; onOpen: (id: string) => void;
 }) {
-  const hmap = useMemo(() => approvedHolidayMap(holidays), [holidays]);
-  // Day columns: earliest actual start → latest actual end of the activities shown (inside the From/To filter).
-  const span = useMemo(() => {
-    let s = '', e = '';
-    for (const v of views) if (v.range) { if (!s || v.range.start < s) s = v.range.start; if (!e || v.range.end > e) e = v.range.end; }
-    if (!s) return null;
-    if (from && from > s) s = from;
-    if (to && to < e) e = to;
-    return s <= e ? { start: s, end: e } : null;
-  }, [views, from, to]);
-  const dates = useMemo(() => { const out: string[] = []; if (span) for (let d = span.start; d <= span.end && out.length < MAX_DAYS; d = addDays(d, 1)) out.push(d); return out; }, [span]);
-  const kinds = useMemo(() => dates.map((d) => ({ d, ...dayKind(d, hmap) })), [dates, hmap]);
-  const scroller = useRef<HTMLDivElement>(null);
-  const goTo = useCallback((d: string) => {
-    const box = scroller.current;
-    const th = box?.querySelector<HTMLElement>(`th[data-date="${d}"]`);
-    if (box && th) box.scrollLeft = Math.max(0, th.offsetLeft - W_SNO - W_ACT - 40);
-  }, []);
-  const target = dates.includes(today) ? today : dates.length && today > dates[dates.length - 1] ? dates[dates.length - 1] : '';
-  useEffect(() => { if (target) goTo(target); }, [target, goTo]);
-
-  const dayTotals = useMemo(() => dates.map((d) => {
-    let a = 0, any = false;
-    for (const v of views) { const day = v.days.find((x) => x.date === d); if (day?.record?.actual != null) { a += day.record.actual; any = true; } }
-    return any ? a : null;
-  }), [dates, views]);
-
-  const thBase = 'sticky top-0 z-20 border-b border-r border-[#2d4c84] px-2 py-2 text-[12px] font-bold text-white';
-  const th = clsx(thBase, 'bg-[#14305e]');
+  // Each row shows only its own days: Actual Start Date → Actual End Date (Master Schedule), both included.
+  const rowDays = useMemo(() => views.map((v) => v.days.filter((d) => !d.outOfRange)), [views]);
+  const maxDays = Math.max(1, ...rowDays.map((d) => d.length));
+  const th = 'sticky top-0 z-20 border-b border-r border-[#2d4c84] bg-[#14305e] px-2 py-2 text-[12px] font-bold text-white';
   const stickySno = { left: 0, width: W_SNO, minWidth: W_SNO };
   const stickyAct = { left: W_SNO, width: W_ACT, minWidth: W_ACT };
   const lock = <Lock className="ml-1 inline h-3 w-3 opacity-70" aria-label="From Master Schedule" />;
@@ -405,17 +388,8 @@ function ManpowerSheet({ views, canEdit, today, from, to, holidays, queue, onAct
 
   return (
     <Card bodyClass="p-0" title="Manpower Sheet"
-      subtitle={span
-        ? `Days from ${dmy(span.start)} to ${dmy(span.end)} (${dates.length} days), from the activities' actual start and end dates. Type straight into any lighter-blue cell; it saves automatically.`
-        : 'Day columns appear when Civil & Site Execution activities have actual start dates in the Master Schedule.'}
-      right={dates.length > 0 && <div className="flex items-center gap-1.5">
-        <Input type="date" aria-label="Go to date" min={span?.start} max={span?.end} onChange={(e) => e.target.value && goTo(e.target.value)} />
-        <Button variant="ghost" size="sm" className="whitespace-nowrap" onClick={() => goTo(dates[0])}>First day</Button>
-        {target && <Button variant="ghost" size="sm" className="whitespace-nowrap" onClick={() => goTo(target)}>Today</Button>}
-        <Button variant="ghost" size="sm" className="whitespace-nowrap" onClick={() => goTo(dates[dates.length - 1])}>Last day</Button>
-      </div>}>
-      {dates.length >= MAX_DAYS && <div className="px-4 py-2 text-xs text-amber-300">Showing the first {MAX_DAYS} days. Use From / To above to see later dates.</div>}
-      <div ref={scroller} className="max-h-[72vh] overflow-auto">
+      subtitle="Each activity shows only its own days, from its Actual Start Date to its Actual End Date in the Master Schedule. Type the actual manpower straight into the lighter-blue cells; it saves automatically.">
+      <div className="max-h-[72vh] overflow-auto">
         <table className="border-separate border-spacing-0 text-sm">
           <thead>
             <tr>
@@ -427,21 +401,15 @@ function ManpowerSheet({ views, canEdit, today, from, to, holidays, queue, onAct
               <th className={clsx(th, 'min-w-[86px] text-center')} title="Average of the daily actual entries">Actual Manpower / Day</th>
               <th className={clsx(th, 'min-w-[104px] text-center')} title="Actual Manpower / Day ÷ Planned Manpower / Day × 100">Manpower Percentage</th>
               <th className={clsx(th, 'min-w-[170px] whitespace-nowrap text-left')}>Site Incharge Name</th>
-              {kinds.map((k) => (
-                <th key={k.d} data-date={k.d} title={`${weekdayOf(k.d)} ${dmy(k.d)}${k.holidayName ? ` · ${k.holidayName}` : k.kind === 'sunday' ? ' · SUNDAY' : ''}`}
-                  className={clsx(thBase, 'min-w-[88px] whitespace-nowrap text-center', k.kind !== 'work' ? 'bg-rose-700' : 'bg-[#14305e]', k.d === today && 'ring-2 ring-inset ring-emerald-400')}>
-                  {k.kind === 'holiday' ? 'HOL' : weekdayOf(k.d).slice(0, 3)} <span className="font-mono">{k.d.slice(8, 10)}-{k.d.slice(5, 7)}</span>
-                </th>
-              ))}
+              <th colSpan={maxDays} className={clsx(th, 'whitespace-nowrap text-left')}>Daily Manpower View <span className="font-normal text-sky-200">— Actual Start Date → Actual End Date of each activity</span></th>
             </tr>
           </thead>
           <tbody>
             {views.map((v, r) => {
               const a = v.activity;
-              const m = new Map(v.days.map((d) => [d.date, d]));
+              const days = rowDays[r];
               const pct = activityPct(v);
-              const red = bandOf(pct) === 'red';
-              const rowBg = red ? 'bg-[#2a2217]' : 'bg-[#101826]';
+              const rowBg = bandOf(pct) === 'red' ? 'bg-[#2a2217]' : 'bg-[#101826]';
               return (
                 <tr key={a.activityId}>
                   <td className={clsx(cellB, rowBg, 'sticky left-0 z-10 text-center font-mono text-xs text-slate-300')} style={stickySno}>{a.sNo}</td>
@@ -450,58 +418,35 @@ function ManpowerSheet({ views, canEdit, today, from, to, holidays, queue, onAct
                       <span className="line-clamp-2 text-[13px] font-semibold leading-tight text-white" title={a.activityName}>{a.activityName}</span>
                       <button onClick={() => onOpen(a.activityId)} title="Day-by-day list: planned per day, remarks, site incharge per day" className="shrink-0 rounded p-0.5 text-slate-500 hover:bg-dark-700 hover:text-sky-300"><ListChecks className="h-4 w-4" /></button>
                     </div>
-                    {!v.range && <div className="text-[10px] text-slate-500" title="No actual start date in the Master Schedule yet">Not started</div>}
-                    {v.flagged > 0 && <div className="text-[10px] text-amber-300">{v.flagged} day record(s) to review</div>}
+                    {v.flagged > 0 && <div className="text-[10px] text-amber-300">{v.flagged} day record(s) outside the dates – see the day list</div>}
                   </td>
                   <td className={clsx(lockedTd, rowBg)}>{v.range ? dmy(v.range.start) : '—'}</td>
-                  <td className={clsx(lockedTd, rowBg)}>{v.range ? (v.range.open ? <span title="No actual end date yet in the Master Schedule">In progress</span> : dmy(v.range.end)) : '—'}</td>
-                  <td className={clsx(cellB, canEdit ? editBg : 'bg-[#141d2e]', 'p-0')}>
+                  <td className={clsx(lockedTd, rowBg)}>{v.range ? (v.range.open ? <span title={`No actual end date yet: days shown up to today (${dmy(v.range.end)})`}>In progress</span> : dmy(v.range.end)) : '—'}</td>
+                  <td onClick={(e) => e.currentTarget.querySelector('input')?.focus()} className={clsx(cellB, canEdit ? editBg : 'bg-[#141d2e]', 'cursor-text p-0 align-middle')}>
                     <GridInput kind="number" r={r} c={0} label={`Planned manpower ${a.activityName}`} value={v.plannedManpower} disabled={!canEdit} className="text-sky-200"
                       onCommit={(val) => onActivity(a.activityId, { plannedManpower: val as number | null })} />
                   </td>
                   <td className={clsx(cellB, rowBg, 'text-center font-mono text-[13px] text-emerald-200')} title="Average of the daily actual entries">{fmtCount(actualPerDay(v))}</td>
                   <td className={clsx(cellB, rowBg, 'px-1 text-center')} title={v.plannedManpower ? `${fmtCount(actualPerDay(v))} ÷ ${v.plannedManpower} × 100` : undefined}><PctBadge p={pct} /></td>
-                  <td className={clsx(cellB, canEdit ? editBg : 'bg-[#141d2e]', 'p-0')}>
+                  <td onClick={(e) => e.currentTarget.querySelector('input')?.focus()} className={clsx(cellB, canEdit ? editBg : 'bg-[#141d2e]', 'cursor-text p-0 align-middle')}>
                     <GridInput kind="text" r={r} c={1} list="mp-incharges" label={`Site incharge ${a.activityName}`} value={v.siteIncharge} disabled={!canEdit} className="text-violet-200" placeholder={canEdit ? 'Type name' : ''}
                       onCommit={(val) => onActivity(a.activityId, { siteIncharge: val as string | null })} />
                   </td>
-                  {dates.map((d, i) => <DayCell key={d} r={r} c={2 + i} activityId={a.activityId} activityName={a.activityName} day={m.get(d)} canEdit={canEdit} today={today} queue={queue} />)}
+                  {days.length ? days.map((d, i) => <DayCell key={d.date} r={r} c={2 + i} activityId={a.activityId} activityName={a.activityName} day={d} canEdit={canEdit} today={today} queue={queue} />)
+                    : <td colSpan={maxDays} className="border-b border-dark-700 px-3 text-xs text-slate-500">{v.range ? 'No days match the filters above.' : 'Not started – enter the Actual Start Date in the Master Schedule to open daily entry.'}</td>}
+                  {days.length > 0 && days.length < maxDays && <td colSpan={maxDays - days.length} className="border-b border-dark-800" />}
                 </tr>
               );
             })}
-            {dates.length > 0 && <>
-              <tr>
-                <td className={clsx(cellB, 'sticky left-0 z-10 bg-[#0f1b33] text-center')} style={stickySno} />
-                <td className={clsx(cellB, 'sticky z-10 bg-[#0f1b33] px-2 py-2 text-[13px] font-bold text-sky-200')} style={stickyAct}>Total actual manpower (day)</td>
-                <td colSpan={6} className={clsx(cellB, 'bg-[#0f1b33]')} />
-                {dayTotals.map((t, i) => <td key={dates[i]} className={clsx(cellB, 'bg-[#0f1b33] text-center font-mono text-[13px] font-bold text-emerald-200', kinds[i].kind !== 'work' && 'bg-rose-500/20')}>{t ?? ''}</td>)}
-              </tr>
-              {kinds.some((k) => k.kind === 'sunday') && (
-                <tr>
-                  <td className={clsx(cellB, 'sticky left-0 z-10 bg-[#2a1520] text-center text-rose-300')} style={stickySno}>-</td>
-                  <td className={clsx(cellB, 'sticky z-10 bg-[#2a1520] px-2 py-2 text-[13px] font-semibold text-rose-300')} style={stickyAct}>Sunday</td>
-                  <td colSpan={6} className={clsx(cellB, 'bg-[#2a1520] px-3 text-xs text-rose-300/80')}>Closed for site manpower unless opened as a work day</td>
-                  {kinds.map((k) => <td key={k.d} className={clsx(cellB, 'text-center text-[11px] font-bold', k.kind === 'sunday' ? 'bg-rose-500/30 text-rose-100' : 'bg-[#2a1520]')}>{k.kind === 'sunday' ? 'SUNDAY' : ''}</td>)}
-                </tr>
-              )}
-              {kinds.some((k) => k.kind === 'holiday') && (
-                <tr>
-                  <td className={clsx(cellB, 'sticky left-0 z-10 bg-[#2a1520] text-center text-rose-300')} style={stickySno}>-</td>
-                  <td className={clsx(cellB, 'sticky z-10 bg-[#2a1520] px-2 py-2 text-[13px] font-semibold text-rose-300')} style={stickyAct}>Holiday</td>
-                  <td colSpan={6} className={clsx(cellB, 'bg-[#2a1520] px-3 text-xs text-rose-300/80')}>Approved company holidays (Holiday Calendar tab)</td>
-                  {kinds.map((k) => <td key={k.d} title={k.holidayName ?? undefined} className={clsx(cellB, 'max-w-[88px] truncate px-1 text-center text-[11px] font-bold', k.kind === 'holiday' ? 'bg-rose-500/30 text-rose-100' : 'bg-[#2a1520]')}>{k.holidayName ?? ''}</td>)}
-                </tr>
-              )}
-            </>}
-            {!views.length && <tr><td colSpan={8 + dates.length} className="px-3 py-6 text-center text-slate-500">No activity matches the filters.</td></tr>}
+            {!views.length && <tr><td colSpan={8 + maxDays} className="px-3 py-6 text-center text-slate-500">No activity matches the filters.</td></tr>}
           </tbody>
         </table>
       </div>
       <div className="border-t border-dark-700 px-4 py-2 text-[11px] leading-relaxed text-slate-500">
-        <Lock className="mr-1 inline h-3 w-3" />Synced from the Master Schedule. Type numbers straight into the cells; Enter or ↓ moves down, Tab moves right.
-        Planned Manpower / Day = people planned per working day. Actual Manpower / Day = average of the daily entries. Manpower % = Actual / Day ÷ Planned / Day × 100.
+        <Lock className="mr-1 inline h-3 w-3" />Synced from the Master Schedule. Each row runs from that activity&apos;s Actual Start Date to its Actual End Date (in progress: up to today). Enter or ↓ moves down, Tab moves right.
+        Manpower % = Actual Manpower / Day ÷ Planned Manpower / Day × 100.
         <span className="ml-2" style={{ color: BAND_HEX.green }}>■ 100% or above</span><span className="ml-2" style={{ color: BAND_HEX.orange }}>■ 75% to below 100%</span><span className="ml-2" style={{ color: BAND_HEX.red }}>■ below 75%</span>
-        <span className="ml-2">Pink = Sunday or approved holiday (closed; + opens it as a work day). Dark &quot;-&quot; = outside that activity&apos;s actual dates.</span>
+        <span className="ml-2">Pink = Sunday or approved holiday (closed; + opens it as a work day).</span>
       </div>
     </Card>
   );
