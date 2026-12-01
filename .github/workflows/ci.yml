@@ -46,5 +46,8 @@ jobs:
           docker logs app; exit 1
       - name: Validate Kubernetes manifests
         run: |
-          curl -sL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz
+          # download with retries (a broken download used to fail this step), then unpack
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o kubeconform.tgz \
+            https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz
+          tar xzf kubeconform.tgz kubeconform
           ./kubeconform -strict -summary -ignore-filename-pattern 'kustomization' deploy/k8s/
