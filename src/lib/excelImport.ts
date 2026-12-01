@@ -48,7 +48,10 @@ function cellVal(v: any): string | number | Date | null {
   if (v == null) return null;
   if (v instanceof Date || typeof v === 'number' || typeof v === 'string') return v;
   if (typeof v === 'object') {
+    // Formula cells: use the value Excel saved. Files saved by some tools have no saved value -> empty.
+    if ('formula' in v || 'sharedFormula' in v) return v.result === undefined || v.result === null ? null : cellVal(v.result);
     if ('result' in v) return cellVal(v.result);
+    if ('error' in v) return null; // #N/A, #REF! ...
     if ('richText' in v) return v.richText.map((t: { text: string }) => t.text).join('');
     if ('text' in v) return String(v.text);
   }
@@ -67,6 +70,17 @@ function headingOf(id: string, name: string): { section: string | null } | null 
   if (k && SECTION_KEYS.has(k)) return { section: SECTION_KEYS.get(k)! };
   for (const [sk, sn] of SECTION_KEYS) if (k.length > 6 && sk.startsWith(k)) return { section: sn };
   return null;
+}
+
+/**
+ * Numbered section titles such as "SECTION 1: LAND AND SITE DEVELOPMENT (9 Activities)" or "Phase 2 - Civil Works".
+ * Returns the section's name, or null when the text is not such a title.
+ */
+function numberedSection(text: string): string | null {
+  const m = text.trim().match(/^(?:section|phase|stage|part|package)\s*[-#]?\s*(?:\d+|[ivxlc]+|[a-z])\b\s*[:.\-–)]?\s*(.+)$/i);
+  if (!m) return null;
+  const name = m[1].replace(/\(\s*\d+\s*(activit(y|ies)|items?|tasks?|nos?\.?)\s*\)/i, '').replace(/\s*[-–:(]?\s*\d+\s*(working\s*)?(days?|d)\)?\s*$/i, '').trim();
+  return name || null; // kept exactly as written (abbreviations like OHTL, CEIG, TANGEDCO stay correct)
 }
 
 /** Maps a section name from Excel (any spelling) to the matching website section heading. */
@@ -169,6 +183,11 @@ function readRows({ ws, row, cols, headers, rawHeaders }: { ws: { rowCount: numb
     if (extra) values.extra = extra;
     if (!values.activityId && !values.activityName) continue;
     let h = headingOf(String(values.activityId ?? ''), String(values.activityName ?? ''));
+    // "SECTION 1: LAND AND SITE DEVELOPMENT (9 Activities)" with no dates or durations = a section title row.
+    if (!h && !values.plannedStartDate && !values.plannedEndDate && values.plannedDuration == null) {
+      const titled = numberedSection(String(values.activityName ?? values.activityId ?? ''));
+      if (titled) h = { section: sectionOf(titled) ?? titled };
+    }
     if (!h && useStyle && !/^[A-Za-z]{2,6}-\d+/.test(String(values.activityId ?? '').trim())) {
       const st = styleOf(ws.getRow(r));
       const hasDates = !!(values.plannedStartDate || values.plannedEndDate);

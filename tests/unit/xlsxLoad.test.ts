@@ -30,3 +30,9 @@ test('a file that is not Excel gives a clear message', async () => {
   const junk = new TextEncoder().encode('not an excel file').buffer as ArrayBuffer;
   await assert.rejects(loadXlsx(ExcelJS, junk), /could not be (opened|read)/);
 });
+
+test('workbook with a chart ExcelJS cannot parse: plain ExcelJS fails, loadXlsx reads it', async () => {
+  await assert.rejects(new ExcelJS.Workbook().xlsx.load(load('chart-sections.xlsx')), /anchors/);
+  const wb = await loadXlsx(ExcelJS, load('chart-sections.xlsx'));
+  assert.equal(wb.worksheets[0].getRow(3).getCell(2).value, 'Sample survey');
+});

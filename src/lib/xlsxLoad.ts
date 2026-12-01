@@ -8,17 +8,39 @@ import type ExcelJSNS from 'exceljs';
 
 type ExcelJSModule = typeof ExcelJSNS;
 
-/** Removes every drawing / comment-box reference from the sheets of an .xlsx file (cells are untouched). */
+const DRAWING_PART = /^xl\/(drawings|charts|media)\//i;
+const DRAWING_REL_TYPE = /\/(drawing|vmlDrawing|image|chart)"/;
+
+/**
+ * Removes pictures, shapes, charts and comment boxes from an .xlsx file: the sheets' links to them, the
+ * drawing and chart files themselves, and their entries in the file's index. Cell values are untouched.
+ */
 export async function stripDrawings(buf: ArrayBuffer): Promise<ArrayBuffer> {
   const JSZip = (await import('jszip')).default;
   const zip = await JSZip.loadAsync(buf);
-  const sheets = Object.keys(zip.files).filter((n) => /^xl\/worksheets\/[^/]+\.xml$/i.test(n));
-  for (const name of sheets) {
+  const names = Object.keys(zip.files);
+
+  // 1. the sheets' links to drawings
+  for (const name of names.filter((n) => /^xl\/worksheets\/[^/]+\.xml$/i.test(n))) {
     const xml = await zip.file(name)!.async('string');
     const clean = xml
       .replace(/<(?:\w+:)?(?:drawing|legacyDrawing|legacyDrawingHF|picture)\b[^>]*\/>/g, '')
       .replace(/<(?:\w+:)?(?:drawing|legacyDrawing|legacyDrawingHF|picture)\b[^>]*>[\s\S]*?<\/(?:\w+:)?(?:drawing|legacyDrawing|legacyDrawingHF|picture)>/g, '');
     if (clean !== xml) zip.file(name, clean);
+  }
+  // 2. the relationship entries pointing at them
+  for (const name of names.filter((n) => /^xl\/worksheets\/_rels\/[^/]+\.rels$/i.test(n))) {
+    const xml = await zip.file(name)!.async('string');
+    const clean = xml.replace(/<Relationship\b[^>]*\/>/g, (rel) => (DRAWING_REL_TYPE.test(rel) ? '' : rel));
+    if (clean !== xml) zip.file(name, clean);
+  }
+  // 3. the drawing, chart and picture files themselves
+  for (const name of names) if (DRAWING_PART.test(name)) zip.remove(name);
+  // 4. their entries in the content index
+  const ct = zip.file('[Content_Types].xml');
+  if (ct) {
+    const xml = await ct.async('string');
+    zip.file('[Content_Types].xml', xml.replace(/<Override\b[^>]*PartName="\/xl\/(drawings|charts|media)\/[^"]*"[^>]*\/>/gi, ''));
   }
   return zip.generateAsync({ type: 'arraybuffer' });
 }
