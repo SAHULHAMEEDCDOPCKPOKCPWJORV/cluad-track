@@ -157,3 +157,20 @@ test('a Sunday opened as a work day uses the activity planned manpower', () => {
   assert.equal(sun.planned, 5);
   assert.equal(v.totals.pct, 100);
 });
+
+test('sheet Manpower % = Actual Manpower / Day ÷ Planned Manpower / Day × 100 (the shown numbers)', async () => {
+  const { activityPct, actualPerDay } = await import('../../src/lib/manpower');
+  // Screenshot row 8: planned 6 per day, actual 5 per day → 83.3%
+  const v8 = activityViews([act('A8', 'CIVIL', '2026-11-30', '2026-12-05')], ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'].map((d) => rec('A8', d, null, 5)),
+    [{ activityId: 'A8', siteIncharge: 'Mr. Vijay', plannedManpower: 6 }], [], '2026-12-05')[0];
+  assert.equal(actualPerDay(v8), 5);
+  assert.equal(Math.round(activityPct(v8)! * 10) / 10, 83.3);
+  // Average shown to one decimal (17 ÷ 6 = 2.8) and the % uses that shown figure: 2.8 ÷ 4 = 70%
+  const v = activityViews([act('B1', 'CIVIL', '2026-12-01', '2026-12-07')], [3, 3, 3, 2, 3, 3].map((n, i) => rec('B1', `2026-12-0${i + 1}`, null, n, i === 5 ? { offDayWork: true } : {})),
+    [{ activityId: 'B1', siteIncharge: null, plannedManpower: 4 }], [], '2026-12-07')[0];
+  assert.equal(actualPerDay(v), 2.8);
+  assert.equal(Math.round(activityPct(v)! * 10) / 10, 70);
+  // No planned per day: falls back to daily totals; nothing entered: no %
+  assert.equal(activityPct({ plannedManpower: null, totals: { planned: 10, actual: 5, pct: 50, daysPlanned: 1, daysReported: 1, avgActual: 5 } }), 50);
+  assert.equal(activityPct({ plannedManpower: 4, totals: { planned: 0, actual: 0, pct: null, daysPlanned: 0, daysReported: 0, avgActual: null } }), null);
+});

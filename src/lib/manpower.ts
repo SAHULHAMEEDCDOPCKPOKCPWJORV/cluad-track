@@ -241,6 +241,21 @@ export function activityViews(acts: Activity[], daily: MPDaily[], settings: MPAc
 }
 
 /** Saved manpower whose activity is no longer in the Civil & Site Execution schedule (kept, shown for review). */
+/** Actual Manpower / Day as shown: average of the daily actual entries, to one decimal. */
+export function actualPerDay(v: Pick<ActivityView, 'totals'>): number | null {
+  return v.totals.avgActual == null ? null : Math.round(v.totals.avgActual * 10) / 10;
+}
+
+/**
+ * Activity Manpower % = Actual Manpower / Day ÷ Planned Manpower / Day × 100, from the two numbers shown on the sheet.
+ * Without a planned manpower per day it falls back to the daily totals (Σ actual ÷ Σ planned over reported days).
+ */
+export function activityPct(v: Pick<ActivityView, 'plannedManpower' | 'totals'>): number | null {
+  const a = actualPerDay(v);
+  if (v.plannedManpower != null && v.plannedManpower > 0 && a != null) return (a / v.plannedManpower) * 100;
+  return v.totals.pct;
+}
+
 export function orphanRecords(acts: Activity[], daily: MPDaily[]): MPDaily[] {
   const ids = new Set(manpowerActivities(acts).map((a) => a.activityId));
   return daily.filter((r) => !ids.has(r.activityId));
@@ -268,7 +283,7 @@ export function dashboardOf(views: ActivityView[], incharges: SiteIncharge[]): D
     actual: t.actual,
     pct: t.pct,
     activeActivities: views.filter((v) => v.active).length,
-    belowPlanned: views.filter((v) => v.totals.pct != null && v.totals.pct < 100).length,
+    belowPlanned: views.filter((v) => { const p = activityPct(v); return p != null && p < 100; }).length,
     siteIncharges: names.size,
   };
 }

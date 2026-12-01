@@ -12,7 +12,7 @@ import { Button, Card, Empty, Field, Input, Modal, Select, Spinner, tooltipStyle
 import { api, type ManpowerData, type ManpowerEntry } from '@/lib/api';
 import { addDays, todayIso } from '@/lib/calendar';
 import {
-  activityViews, BAND_HEX, bandOf, dashboardOf, dayRecords, dmy, fmtCount, fmtPct, manpowerActivities, manpowerPct, orphanRecords, periodReport, totalsOf, weekdayOf,
+  activityViews, BAND_HEX, bandOf, dashboardOf, actualPerDay, activityPct, dayRecords, dmy, fmtCount, fmtPct, manpowerActivities, manpowerPct, orphanRecords, periodReport, totalsOf, weekdayOf,
   approvedHolidayMap, dayKind, type ActivityView, type CompanyHoliday, type DayRow, type MPDaily,
 } from '@/lib/manpower';
 import { TN_YEARS } from '@/lib/tnHolidays';
@@ -423,9 +423,9 @@ function ManpowerSheet({ views, canEdit, today, from, to, holidays, queue, onAct
               <th className={clsx(th, 'sticky z-40 text-left')} style={stickyAct}>Activity{lock}</th>
               <th className={clsx(th, 'min-w-[118px] whitespace-nowrap text-center')}>Actual Start Date{lock}</th>
               <th className={clsx(th, 'min-w-[118px] whitespace-nowrap text-center')}>Actual End Date{lock}</th>
-              <th className={clsx(th, 'min-w-[92px] text-center')} title="Planned people per working day">Planned Manpower</th>
-              <th className={clsx(th, 'min-w-[86px] text-center')} title="Average of the daily actual entries">Actual Manpower</th>
-              <th className={clsx(th, 'min-w-[104px] text-center')} title="Actual ÷ planned × 100">Manpower Percentage</th>
+              <th className={clsx(th, 'min-w-[92px] text-center')} title="Planned people per working day">Planned Manpower / Day</th>
+              <th className={clsx(th, 'min-w-[86px] text-center')} title="Average of the daily actual entries">Actual Manpower / Day</th>
+              <th className={clsx(th, 'min-w-[104px] text-center')} title="Actual Manpower / Day ÷ Planned Manpower / Day × 100">Manpower Percentage</th>
               <th className={clsx(th, 'min-w-[170px] whitespace-nowrap text-left')}>Site Incharge Name</th>
               {kinds.map((k) => (
                 <th key={k.d} data-date={k.d} title={`${weekdayOf(k.d)} ${dmy(k.d)}${k.holidayName ? ` · ${k.holidayName}` : k.kind === 'sunday' ? ' · SUNDAY' : ''}`}
@@ -439,7 +439,8 @@ function ManpowerSheet({ views, canEdit, today, from, to, holidays, queue, onAct
             {views.map((v, r) => {
               const a = v.activity;
               const m = new Map(v.days.map((d) => [d.date, d]));
-              const red = bandOf(v.totals.pct) === 'red';
+              const pct = activityPct(v);
+              const red = bandOf(pct) === 'red';
               const rowBg = red ? 'bg-[#2a2217]' : 'bg-[#101826]';
               return (
                 <tr key={a.activityId}>
@@ -458,8 +459,8 @@ function ManpowerSheet({ views, canEdit, today, from, to, holidays, queue, onAct
                     <GridInput kind="number" r={r} c={0} label={`Planned manpower ${a.activityName}`} value={v.plannedManpower} disabled={!canEdit} className="text-sky-200"
                       onCommit={(val) => onActivity(a.activityId, { plannedManpower: val as number | null })} />
                   </td>
-                  <td className={clsx(cellB, rowBg, 'text-center font-mono text-[13px] text-emerald-200')} title="Average of the daily actual entries">{fmtCount(v.totals.avgActual == null ? null : Math.round(v.totals.avgActual * 10) / 10)}</td>
-                  <td className={clsx(cellB, rowBg, 'px-1 text-center')}><PctBadge p={v.totals.pct} /></td>
+                  <td className={clsx(cellB, rowBg, 'text-center font-mono text-[13px] text-emerald-200')} title="Average of the daily actual entries">{fmtCount(actualPerDay(v))}</td>
+                  <td className={clsx(cellB, rowBg, 'px-1 text-center')} title={v.plannedManpower ? `${fmtCount(actualPerDay(v))} ÷ ${v.plannedManpower} × 100` : undefined}><PctBadge p={pct} /></td>
                   <td className={clsx(cellB, canEdit ? editBg : 'bg-[#141d2e]', 'p-0')}>
                     <GridInput kind="text" r={r} c={1} list="mp-incharges" label={`Site incharge ${a.activityName}`} value={v.siteIncharge} disabled={!canEdit} className="text-violet-200" placeholder={canEdit ? 'Type name' : ''}
                       onCommit={(val) => onActivity(a.activityId, { siteIncharge: val as string | null })} />
@@ -498,7 +499,7 @@ function ManpowerSheet({ views, canEdit, today, from, to, holidays, queue, onAct
       </div>
       <div className="border-t border-dark-700 px-4 py-2 text-[11px] leading-relaxed text-slate-500">
         <Lock className="mr-1 inline h-3 w-3" />Synced from the Master Schedule. Type numbers straight into the cells; Enter or ↓ moves down, Tab moves right.
-        Planned Manpower = people per working day. Actual Manpower = average of the daily entries. Manpower % = actual ÷ planned × 100.
+        Planned Manpower / Day = people planned per working day. Actual Manpower / Day = average of the daily entries. Manpower % = Actual / Day ÷ Planned / Day × 100.
         <span className="ml-2" style={{ color: BAND_HEX.green }}>■ 100% or above</span><span className="ml-2" style={{ color: BAND_HEX.orange }}>■ 75% to below 100%</span><span className="ml-2" style={{ color: BAND_HEX.red }}>■ below 75%</span>
         <span className="ml-2">Pink = Sunday or approved holiday (closed; + opens it as a work day). Dark &quot;-&quot; = outside that activity&apos;s actual dates.</span>
       </div>
@@ -620,7 +621,7 @@ function Timeline({ views, canEdit, today, from, to, holidays, queue, onOpen }: 
                       <tr key={f} className={clsx(i === 1 && 'border-b-2 border-dark-600')}>
                         {i === 0 && <td rowSpan={2} className={clsx(stickyL, 'border-b-2 border-r border-dark-600 px-3 py-1 align-top')}>
                           <button onClick={() => onOpen(v.activity.activityId)} className="text-left text-[12px] font-semibold text-white hover:text-sky-300 hover:underline"><span className="mr-1 font-mono text-slate-500">{v.activity.sNo}.</span>{v.activity.activityName}</button>
-                          <div className="mt-0.5 flex items-center gap-2 text-[10px] text-slate-500">{v.siteIncharge && <span className="inline-flex items-center gap-1 text-violet-300"><UserRound className="h-3 w-3" />{v.siteIncharge}</span>}<PctBadge p={v.totals.pct} /></div>
+                          <div className="mt-0.5 flex items-center gap-2 text-[10px] text-slate-500">{v.siteIncharge && <span className="inline-flex items-center gap-1 text-violet-300"><UserRound className="h-3 w-3" />{v.siteIncharge}</span>}<PctBadge p={activityPct(v)} /></div>
                         </td>}
                         <td className={clsx('border-r border-dark-700 text-center font-bold', f === 'planned' ? 'text-sky-300' : 'text-emerald-300')}>{f === 'planned' ? 'P' : 'A'}</td>
                         {dates.map((d) => {
@@ -660,7 +661,7 @@ function Reports({ views }: { views: ActivityView[] }) {
   const [kind, setKind] = useState<'day' | 'activity' | 'week' | 'month'>('week');
   const records = useMemo(() => views.flatMap((v) => dayRecords(v.days, v.activity.activityId)), [views]);
   const rows = useMemo(() => kind === 'activity'
-    ? views.map((v) => ({ key: v.activity.activityId, label: `${v.activity.sNo}. ${v.activity.activityName}`, ...v.totals }))
+    ? views.map((v) => ({ key: v.activity.activityId, label: `${v.activity.sNo}. ${v.activity.activityName}`, ...v.totals, pct: activityPct(v) }))
     : periodReport(records, kind).map((p) => ({ ...p })), [kind, views, records]);
   const total = totalsOf(records);
   const chart = rows.filter((r) => r.planned || r.actual).map((r) => ({ name: r.label.length > 26 ? `${r.label.slice(0, 24)}…` : r.label, Planned: r.planned, Actual: r.actual, pct: r.pct == null ? null : Math.round(r.pct * 10) / 10 }));
