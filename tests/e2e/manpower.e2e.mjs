@@ -81,9 +81,8 @@ check('actual manpower for a future day is refused', (await site.call('PUT', `/a
 // ── Sundays ──
 const sunday = [0, -1, -2, -3, -4, -5, -6].map((n) => add(today, n)).find((d) => dow(d) === 0);
 check('the 7-day range contains a Sunday', !!sunday);
-check('Sunday: numbers refused until marked as a work day', (await site.call('PUT', `/api/projects/${P}/manpower`, { entries: [{ activityId: A, date: sunday, planned: 4 }] })).status === 400);
-r = await site.call('PUT', `/api/projects/${P}/manpower`, { entries: [{ activityId: A, date: sunday, offDayWork: true, planned: 4, actual: 4 }] });
-check('Sunday: authorised work can be recorded', r.status === 200, JSON.stringify(r.data));
+r = await site.call('PUT', `/api/projects/${P}/manpower`, { entries: [{ activityId: A, date: sunday, actual: 4 }] });
+check('Sunday is a working day: manpower saved directly', r.status === 200, JSON.stringify(r.data));
 
 // ── holidays ──
 const hDate = [0, -1, -2, -3, -4, -5, -6].map((n) => add(today, n)).find((d) => dow(d) !== 0 && d !== work && d !== other);

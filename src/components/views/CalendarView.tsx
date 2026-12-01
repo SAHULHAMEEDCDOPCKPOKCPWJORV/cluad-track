@@ -33,9 +33,9 @@ export default function CalendarView() {
       let work = 0, sun = 0, hol = 0, sat = 0;
       const first = `${year}-${String(i + 1).padStart(2, '0')}-01`;
       for (let d = first; d.slice(5, 7) === first.slice(5, 7); d = addDays(d, 1)) {
-        if (cal.isSunday(d)) sun++;
-        else if (cal.holidayName(d)) hol++;
-        else work++;
+        // Sundays are working days; only gazetted holidays are non-working.
+        if (cal.holidayName(d)) hol++;
+        else { work++; if (cal.isSunday(d)) sun++; }
         if (toDate(d).getUTCDay() === 6 && cal.isWorking(d)) sat++;
       }
       return { month: mo, 'Working days': work, Sundays: sun, Holidays: hol, sat };
@@ -78,8 +78,8 @@ export default function CalendarView() {
           {[
             { l: 'Working days', v: stats.work, c: C.emerald, i: <CalendarCheck className="h-5 w-5" /> },
             { l: 'Working Saturdays', v: stats.sat, c: C.cyan, i: <Sun className="h-5 w-5" /> },
-            { l: 'Sundays (0% working)', v: stats.sun, c: C.slate, i: <CalendarX className="h-5 w-5" /> },
-            { l: 'Gazetted holidays (weekday)', v: stats.hol, c: C.amber, i: <CalendarX className="h-5 w-5" /> },
+            { l: 'Working Sundays', v: stats.sun, c: C.emerald, i: <CalendarCheck className="h-5 w-5" /> },
+            { l: 'Gazetted holidays', v: stats.hol, c: C.amber, i: <CalendarX className="h-5 w-5" /> },
           ].map((t) => (
             <div key={t.l} className="flex items-center gap-3 rounded-xl border border-dark-700 bg-dark-850/80 p-3">
               <div className="flex h-9 w-9 items-center justify-center rounded-lg" style={{ background: `${t.c}22`, color: t.c }}>{t.i}</div>
@@ -89,7 +89,7 @@ export default function CalendarView() {
         </div>
       </div>
 
-      <Card title={`Working Calendar ${year}`} subtitle={project ? `Cell shading = number of ${project.name} activities planned that day` : 'Sundays off · Saturdays working · gazetted holidays excluded'}>
+      <Card title={`Working Calendar ${year}`} subtitle={project ? `Cell shading = number of ${project.name} activities planned that day` : 'All 7 days working (Sundays included) · gazetted holidays excluded'}>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {MONTHS.map((mo, mi) => {
             const first = `${year}-${String(mi + 1).padStart(2, '0')}-01`;
@@ -106,10 +106,10 @@ export default function CalendarView() {
                     const hol = cal.holidayName(d);
                     const sun = cal.isSunday(d);
                     const l = load.get(d) ?? 0;
-                    const bg = hol ? `${C.amber}cc` : sun ? 'rgb(var(--dk-700))' : l ? `rgba(6,182,212,${0.12 + (l / maxLoad) * 0.7})` : 'rgb(var(--dk-800))';
+                    const bg = hol ? `${C.amber}cc` : l ? `rgba(6,182,212,${0.12 + (l / maxLoad) * 0.7})` : 'rgb(var(--dk-800))';
                     return (
-                      <div key={d} title={`${fmt(d)}${hol ? ` · ${hol}` : sun ? ' · Sunday (non-working)' : ''}${l ? ` · ${l} activities` : ''}`}
-                        className={`flex h-6 items-center justify-center rounded ${d === today ? 'ring-1 ring-solar-gold' : ''} ${hol ? 'font-bold !text-slate-950' : sun ? 'text-slate-600' : 'text-slate-200'}`} style={{ background: bg }}>
+                      <div key={d} title={`${fmt(d)}${hol ? ` · ${hol}` : sun ? ' · Sunday (working day)' : ''}${l ? ` · ${l} activities` : ''}`}
+                        className={`flex h-6 items-center justify-center rounded ${d === today ? 'ring-1 ring-solar-gold' : ''} ${hol ? 'font-bold !text-slate-950' : sun ? 'text-emerald-300' : 'text-slate-200'}`} style={{ background: bg }}>
                         {Number(d.slice(8))}
                       </div>
                     );
@@ -121,7 +121,7 @@ export default function CalendarView() {
         </div>
         <div className="mt-3 flex flex-wrap gap-4 text-[11px] text-slate-400">
           <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded" style={{ background: `${C.amber}cc` }} />Gazetted holiday</span>
-          <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-dark-700" />Sunday</span>
+          <span className="flex items-center gap-1.5"><span className="font-bold text-emerald-300">S</span>Sunday (working)</span>
           <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded" style={{ background: 'rgba(6,182,212,0.6)' }} />Planned activity load</span>
           <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded ring-1 ring-solar-gold" />Today</span>
         </div>
@@ -129,11 +129,11 @@ export default function CalendarView() {
 
       <div className="grid gap-4 xl:grid-cols-3">
         <Card title="Monthly Working Days" className="xl:col-span-2">
-          <VBars data={stats.per} xKey="month" stacked height={240} bars={[{ key: 'Working days', name: 'Working days', color: C.emerald }, { key: 'Holidays', name: 'Holidays', color: C.amber }, { key: 'Sundays', name: 'Sundays', color: C.slate }]} />
+          <VBars data={stats.per} xKey="month" stacked height={240} bars={[{ key: 'Working days', name: 'Working days', color: C.emerald }, { key: 'Holidays', name: 'Holidays', color: C.amber }]} />
         </Card>
         <Card title="Year Composition">
-          <Donut height={170} center={String(stats.work)} sub="working days" data={[{ name: 'Working', value: stats.work, color: C.emerald }, { name: 'Holidays', value: stats.hol, color: C.amber }, { name: 'Sundays', value: stats.sun, color: C.slate }]} />
-          <div className="mt-3"><Legendish items={[{ name: 'Working', value: stats.work, color: C.emerald }, { name: 'Holidays', value: stats.hol, color: C.amber }, { name: 'Sundays', value: stats.sun, color: C.slate }]} /></div>
+          <Donut height={170} center={String(stats.work)} sub="working days" data={[{ name: 'Working', value: stats.work, color: C.emerald }, { name: 'Holidays', value: stats.hol, color: C.amber }]} />
+          <div className="mt-3"><Legendish items={[{ name: 'Working', value: stats.work, color: C.emerald }, { name: 'Holidays', value: stats.hol, color: C.amber }]} /></div>
         </Card>
       </div>
 

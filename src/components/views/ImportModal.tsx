@@ -43,7 +43,7 @@ export default function ImportModal({ open, onClose }: { open: boolean; onClose:
       }
     : null;
 
-  // Exact copy by default; optionally move Sunday/holiday dates to the next working day.
+  // Exact copy by default; optionally move holiday dates to the next working day (Sundays are working days).
   const snap = (d: unknown) => (isValidIso(d) ? (shift ? cal.nextWorking(d) : (d as string)) : null);
   const plan = useMemo(() => {
     if (!parsed) return { rows: [] as { r: ImportRow; ps: string | null; pe: string | null; as: string | null; ae: string | null; pr: number | null; calc: boolean; moved: string[] }[], moved: 0 };
@@ -54,7 +54,7 @@ export default function ImportModal({ open, onClose }: { open: boolean; onClose:
       const fix = (k: 'plannedStartDate' | 'plannedEndDate' | 'actualStartDate' | 'actualEndDate', label: string) => {
         const o = v[k];
         const n = snap(o);
-        if (n && n !== o) m.push(`${label} ${fmt(o as string)} → ${fmt(n)} (${cal.holidayName(o as string) ?? 'Sunday'})`);
+        if (n && n !== o) m.push(`${label} ${fmt(o as string)} → ${fmt(n)} (${cal.holidayName(o as string) ?? 'holiday'})`);
         return n;
       };
       const ps = fix('plannedStartDate', 'Start');
@@ -97,7 +97,7 @@ export default function ImportModal({ open, onClose }: { open: boolean; onClose:
       const p: Record<string, unknown> = { sNo: ++order };
       if (ps) p.plannedStartDate = ps;
       if (pe) p.plannedEndDate = pe;
-      // Durations are copied from the sheet (recalculated only when dates were moved off Sundays/holidays).
+      // Durations are copied from the sheet (recalculated only when dates were moved off holidays).
       if (v.plannedDuration != null && (!shift || !pe)) p.plannedDuration = v.plannedDuration;
       if (v.actualDuration != null && !shift) p.actualDuration = v.actualDuration;
       if (as) p.actualStartDate = as;
@@ -144,7 +144,7 @@ export default function ImportModal({ open, onClose }: { open: boolean; onClose:
     try {
       const res = await api.updateActivities(project!.id, { activities: patches as never, action: 'import', deleteIds });
       applyUpdate(res);
-      toast(`Import applied: ${patches.length} rows${plan.moved ? `, ${plan.moved} moved off Sundays/holidays` : ''}${deleteIds.length ? `, ${deleteIds.length} removed` : ''}. All pages updated.`);
+      toast(`Import applied: ${patches.length} rows${plan.moved ? `, ${plan.moved} moved off holidays` : ''}${deleteIds.length ? `, ${deleteIds.length} removed` : ''}. All pages updated.`);
       setParsed(null);
       onClose();
     } catch (e) {
@@ -187,9 +187,9 @@ export default function ImportModal({ open, onClose }: { open: boolean; onClose:
               </label>
               <label className="flex items-start gap-2 rounded-lg border border-dark-600 bg-dark-900 p-2.5 text-xs text-slate-300">
                 <input type="checkbox" checked={shift} onChange={(e) => setShift(e.target.checked)} className="mt-0.5" />
-                <span><b className="text-slate-100">Move Sunday/holiday dates to the next working day.</b> Leave unticked to copy every date, duration and progress % exactly as in the Excel.</span>
+                <span><b className="text-slate-100">Move holiday dates to the next working day.</b> Leave unticked to copy every date, duration and progress % exactly as in the Excel.</span>
               </label>
-              {plan.moved > 0 && <p className="rounded-lg border border-brand-cyan/40 bg-brand-cyan/10 p-2.5 text-xs text-cyan-200">{plan.moved} rows have dates on a Sunday or holiday. They will move to the next working day (shown in the table).</p>}
+              {plan.moved > 0 && <p className="rounded-lg border border-brand-cyan/40 bg-brand-cyan/10 p-2.5 text-xs text-cyan-200">{plan.moved} rows have dates on a holiday. They will move to the next working day (shown in the table).</p>}
               <Field label="Department for custom activities">
                 <Select value={customDept} onChange={(e) => setCustomDept(e.target.value)} className="w-40">{DEPARTMENTS.map((d) => <option key={d}>{d}</option>)}</Select>
               </Field>

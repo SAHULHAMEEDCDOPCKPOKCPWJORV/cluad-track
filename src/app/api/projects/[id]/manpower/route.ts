@@ -78,15 +78,15 @@ export const PUT = handler(async (req: Request, ctx: Ctx) => {
     if ('siteIncharge' in e) next.siteIncharge = str(e.siteIncharge, 80);
     if ('remarks' in e) next.remarks = str(e.remarks, 500);
     if (next.actual != null && date > today && (prev?.actual ?? null) !== next.actual) throw new HttpError(400, `Actual manpower cannot be entered for a future date (${dmy(date)})`);
-    // Sundays and approved holidays: numbers only when work there was authorised.
+    // Sundays are working days. Approved holidays: numbers only when work there was authorised.
     const k = dayKind(date, hmap);
     const hasNumbers = next.planned != null || next.actual != null;
     if (k.kind !== 'work' && hasNumbers && !next.offDayWork && ((prev?.planned ?? null) !== next.planned || (prev?.actual ?? null) !== next.actual))
-      throw new HttpError(400, `${dmy(date)} is ${k.kind === 'sunday' ? 'a Sunday' : `a holiday (${k.holidayName})`}. Mark it as a work day first.`);
+      throw new HttpError(400, `${dmy(date)} is a holiday (${k.holidayName}). Mark it as a work day first.`);
     if (a) next.activityName = a.activityName;
     next.updatedBy = u.email;
     out.set(key, next);
-    notes.push(`${activityId} ${dmy(date)}: plan ${next.planned ?? '-'}, actual ${next.actual ?? '-'}${next.offDayWork && k.kind !== 'work' ? ' (off-day work)' : ''}`);
+    notes.push(`${activityId} ${dmy(date)}: manpower ${next.actual ?? '-'}${next.offDayWork && k.kind !== 'work' ? ' (off-day work)' : ''}`);
   }
   const rows = [...out.values()];
   await mp.upsertDaily(id, rows);

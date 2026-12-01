@@ -392,7 +392,7 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
   const plannedEnd = isValidIso(start) && plannedWd > 0 ? cal.finishFrom(start, plannedWd) : '';
   const durTooShort = dur !== '' && plannedWd < 5;
   const actualWd = isValidIso(f.actualStartDate) && isValidIso(f.actualEndDate) && f.actualEndDate >= f.actualStartDate ? cal.countWorking(f.actualStartDate, f.actualEndDate) : '';
-  const holsInRange = plannedEnd ? holidays.filter((h) => h.date >= start && h.date <= plannedEnd && !cal.isSunday(h.date)).length : 0;
+  const holsInRange = plannedEnd ? holidays.filter((h) => h.date >= start && h.date <= plannedEnd).length : 0;
 
   const save = async () => {
     setBusy(true);
@@ -458,7 +458,7 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
 
       <div className="rounded-xl border border-dark-700 bg-dark-950/50 p-4">
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <span className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-solar-gold"><Bolt className="h-4 w-4" />Working Calendar Engine (Sundays &amp; Indian Holidays Excluded)</span>
+          <span className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-solar-gold"><Bolt className="h-4 w-4" />Working Calendar Engine (Sundays Working · Indian Holidays Excluded)</span>
           <span className="ml-auto rounded-md border border-brand-emerald/40 bg-brand-emerald/10 px-2 py-0.5 font-mono text-[11px] text-emerald-300">⚡ Auto-Calculated</span>
         </div>
         <div className="grid gap-3 md:grid-cols-3">
@@ -479,7 +479,7 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
         </div>
         <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 rounded-lg border border-dark-700 bg-dark-900 px-3 py-2 font-mono text-xs">
           <span className="text-solar-gold">Working Days: <b className="text-white">{plannedWd} d</b></span>
-          <span className="text-slate-400">Sundays: <b className="text-brand-rose">0% Working</b> • Saturdays: <b className="text-brand-emerald">Working</b></span>
+          <span className="text-slate-400">Sundays: <b className="text-brand-emerald">Working</b> • Saturdays: <b className="text-brand-emerald">Working</b></span>
           <span className="ml-auto text-slate-400">Indian Holidays: <b className="text-solar-gold">{holsInRange} Active</b></span>
         </div>
         <p className="mt-2 text-[11px] text-slate-500">{project

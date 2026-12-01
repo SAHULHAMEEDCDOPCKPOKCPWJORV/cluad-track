@@ -115,7 +115,6 @@ export default function GanttView() {
     return mp;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activities]);
-  const sundays = useMemo(() => { const out: string[] = []; for (let d = start; d <= addDays(start, totalDays); d = addDays(d, 1)) if (toDate(d).getUTCDay() === 0) out.push(d); return out; }, [start, totalDays]);
   const hol = useMemo(() => holidays.filter((h) => h.date >= start && h.date <= addDays(start, totalDays)), [holidays, start, totalDays]);
   const gridBg = undefined; // clean timeline: no background grid lines
 
@@ -163,7 +162,7 @@ export default function GanttView() {
           <span className="flex items-center gap-1"><span className="h-2.5 w-5 rounded-sm bg-blue-500" />Planned</span>
           <span className="flex items-center gap-1"><span className="h-2.5 w-5 rounded-sm bg-emerald-400" />Actual progress</span>
           <span className="flex items-center gap-1"><span className="h-2.5 w-5 rounded-sm border border-rose-500 bg-rose-950" />Delay</span>
-          {zoom === 'day' && <span className="flex items-center gap-1"><span className="h-2.5 w-3 rounded-sm" style={{ background: 'repeating-linear-gradient(45deg, rgba(196,118,52,.5) 0 2px, transparent 2px 4px)' }} />Sunday / holiday</span>}
+          {zoom === 'day' && <span className="flex items-center gap-1"><span className="h-2.5 w-3 rounded-sm" style={{ background: 'repeating-linear-gradient(45deg, rgba(196,118,52,.5) 0 2px, transparent 2px 4px)' }} />Holiday</span>}
           <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rotate-45 bg-solar-gold" />Milestone</span>
           <span className="flex items-center gap-1"><span className="h-3 w-0.5 bg-solar-gold" />Today</span>
         </div>
@@ -195,7 +194,6 @@ export default function GanttView() {
             {layout !== 'table' && (
               <>
                 {zoom === 'day' && bottom.filter((b) => b.off).map((b) => <div key={b.start} className="pointer-events-none absolute bottom-0 bg-white/[0.03]" style={{ top: HEAD, left: LEFT_W + x(b.start), width: ppd }} />)}
-                {zoom === 'day' && sundays.map((d) => <div key={d} title="Sunday - non-working day" className="pointer-events-none absolute bottom-0" style={{ top: HEAD, left: LEFT_W + x(d), width: ppd, background: 'var(--sun-hatch)', borderLeft: '1px solid var(--sun-edge)', borderRight: '1px solid var(--sun-edge)' }} />)}
                 {zoom === 'day' && hol.map((h) => (
                   <div key={h.date} className="pointer-events-none absolute bottom-0 z-[5]" style={{ top: HEAD, left: LEFT_W + x(h.date), width: Math.max(2, ppd) }}>
                     <div className="h-full w-full bg-emerald-400/10" />

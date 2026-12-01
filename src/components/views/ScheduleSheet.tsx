@@ -416,7 +416,7 @@ function EditActivityModal({ act, onClose }: { act: Activity; onClose: () => voi
       </div>
       <div className="mt-5 flex items-center gap-2">
         {custom && user.canEdit && <Button variant="danger" loading={busy === 'del'} onClick={del}><Trash2 className="h-4 w-4" />Delete</Button>}
-        <span className="flex-1 text-xs text-slate-500">Dates follow the working calendar: Sundays and gazetted holidays are skipped.</span>
+        <span className="flex-1 text-xs text-slate-500">Dates follow the working calendar: all 7 days are working (Sundays included); only gazetted holidays are skipped.</span>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
         <Button loading={busy === 'save'} onClick={save}><Save className="h-4 w-4" />Save activity</Button>
       </div>

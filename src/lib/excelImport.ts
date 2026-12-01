@@ -296,7 +296,7 @@ export async function downloadTemplate(projectName: string, acts: Activity[]) {
   const notes = wb.addWorksheet('How to use');
   [
     'SWELECT schedule import template',
-    'Dates: DD-MM-YYYY. Duration: working days (Sundays and gazetted holidays excluded).',
+    'Dates: DD-MM-YYYY. Duration: working days (Sundays included; gazetted holidays excluded).',
     'Rows are matched to the 165-activity master list by Activity ID, then by name similarity.',
     'Rows that do not match can be added as project-specific (custom) activities during import.',
     'Leave a cell blank to keep the current value.',

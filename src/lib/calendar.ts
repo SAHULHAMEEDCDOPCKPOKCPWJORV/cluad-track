@@ -116,8 +116,9 @@ export class WorkCalendar {
   isSunday(iso: string) {
     return toDate(iso).getUTCDay() === 0;
   }
+  /** Working day: every day of the week, Sundays included; only the holiday calendar is skipped. */
   isWorking(iso: string) {
-    return !this.isSunday(iso) && !this.holidays.has(iso);
+    return !this.holidays.has(iso);
   }
   /** First working day on or after iso. */
   nextWorking(iso: string) {
@@ -184,7 +185,7 @@ export class WorkIndex {
   at(iso: string) {
     const i = diffDays(this.start, iso);
     if (i < 0) return 0;
-    if (i >= this.cum.length) return this.cum[this.cum.length - 1] + (i - this.cum.length + 1) * (6 / 7);
+    if (i >= this.cum.length) return this.cum[this.cum.length - 1] + (i - this.cum.length + 1);
     return this.cum[i];
   }
 }
