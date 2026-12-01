@@ -4,6 +4,7 @@ import type { Activity } from './types';
 import { parseAnyDate, fmt } from './calendar';
 import { matchToMaster, type MatchResult } from './matching';
 import { SECTION_NAMES, CUSTOM_SECTION } from './master';
+import { loadXlsx } from './xlsxLoad';
 
 export type ImportField = 'activityId' | 'activityName' | 'section' | 'department' | 'plannedDuration' | 'plannedStartDate' | 'plannedEndDate' | 'actualDuration' | 'actualStartDate' | 'actualEndDate' | 'progressPercent' | 'incharge' | 'delayReason' | 'remarks' | 'extra';
 
@@ -195,14 +196,16 @@ function readRows({ ws, row, cols, headers, rawHeaders }: { ws: { rowCount: numb
 
 export async function parseExcel(file: File): Promise<ParsedImport> {
   const ExcelJS = (await import('exceljs')).default;
-  const wb = new ExcelJS.Workbook();
   const buf = await file.arrayBuffer();
+  let wb: InstanceType<typeof ExcelJS.Workbook>;
   if (file.name.toLowerCase().endsWith('.csv')) {
+    wb = new ExcelJS.Workbook();
     const text = new TextDecoder().decode(buf);
     const ws = wb.addWorksheet('CSV');
     text.split(/\r?\n/).filter(Boolean).forEach((line) => ws.addRow(line.match(/("([^"]|"")*"|[^,]*)(,|$)/g)!.map((c) => c.replace(/,$/, '').replace(/^"|"$/g, '').replace(/""/g, '"'))));
   } else {
-    await wb.xlsx.load(buf);
+    // Files with logos, shapes, charts or text boxes can crash ExcelJS; loadXlsx reads the cells anyway.
+    wb = await loadXlsx(ExcelJS, buf);
   }
   // Find the header row on every sheet, read its rows, and keep the sheet with the most activities.
   type Cand = { ws: (typeof wb.worksheets)[number]; row: number; cols: Partial<Record<ImportField, number>>; headers: string[]; rawHeaders: string[] };
