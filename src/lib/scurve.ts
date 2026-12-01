@@ -170,12 +170,13 @@ export function buildTimePhasedSCurve(acts: Activity[], opt: SCurveOptions): SCu
   const set = new Set<string>();
   const sd = toDate(start);
   const firstSunday = addDays(start, (7 - sd.getUTCDay()) % 7);
-  for (let d = firstSunday; d <= addDays(last, 6); d = addDays(d, 7)) set.add(d);
+  for (let d = firstSunday; d <= last; d = addDays(d, 7)) set.add(d);
   for (let m = monthEnd(start); m <= monthEnd(last); m = monthEnd(addDays(m, 1))) set.add(m);
   set.add(today);
   set.add(baselineTarget);
   set.add(forecastDate);
-  const sorted = [...set].filter((d) => d >= start).sort();
+  // No checkpoints after the last finish: the chart ends where the work ends.
+  const sorted = [...set].filter((d) => d >= start && d <= last).sort();
 
   const points: SPoint[] = [];
   let act = 0;

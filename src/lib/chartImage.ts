@@ -1,6 +1,7 @@
 'use client';
 // Chart pictures (PNG data URLs) for the PDF and Excel exports, drawn on a canvas.
 import type { SPoint } from './schedule';
+import { endLinesAtFinish } from './sectionColors';
 
 type Ctx = CanvasRenderingContext2D;
 const FONT = 'Arial, Helvetica, sans-serif';
@@ -51,7 +52,9 @@ export interface SCurveOpts {
   colors?: { planned?: string; actual?: string; forecast?: string };
 }
 
-export function sCurvePng(points: SPoint[], opts: SCurveOpts = {}): string {
+export function sCurvePng(input: SPoint[], opts: SCurveOpts = {}): string {
+  // Each line stops on its own finish date, like the on-screen chart.
+  const points = endLinesAtFinish(input);
   const W = opts.width ?? 1200;
   const H = opts.height ?? 520;
   const light = opts.light ?? true;

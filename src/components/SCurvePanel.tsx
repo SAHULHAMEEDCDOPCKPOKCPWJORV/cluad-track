@@ -6,9 +6,11 @@ import clsx from 'clsx';
 import type { SPoint } from '@/lib/schedule';
 import { fmt, toDate } from '@/lib/calendar';
 import { tooltipStyle } from './ui';
+import { endLinesAtFinish } from '@/lib/sectionColors';
 import { useReducedMotion } from './motion';
 
 const BLUE = '#3b82f6', GREEN = '#10b981', ORANGE = '#10b981';
+type Pt = Omit<SPoint, 'planned'> & { planned: number | null; end?: boolean };
 
 /** Overall S-curve with weekly / monthly checkpoints and summary tiles. */
 export function SCurvePanel({ curve, today, baseline, forecast, actualPct, height = 320, title = 'Overall Project S-Curve Progression', accent, badge, mode: forcedMode, compact, plannedPct }: {
@@ -23,22 +25,26 @@ export function SCurvePanel({ curve, today, baseline, forecast, actualPct, heigh
   const mode = forcedMode ?? ownMode;
   const data = useMemo(() => {
     // Every S-curve starts from 0% at the start of the work (the day before the first planned activity).
-    const withOrigin = <T extends SPoint>(pts: T[]): T[] => {
-      if (!pts.length || pts[0].planned <= 0) return pts;
+    const withOrigin = <T extends Pt>(pts: T[]): T[] => {
+      if (!pts.length || (pts[0].planned ?? 0) <= 0) return pts;
       return [{ ...pts[0], date: '', label: 'Start', planned: 0, actual: pts[0].actual != null ? 0 : null, forecast: null }, ...pts];
     };
     return withOrigin(build());
     function build() {
+    // Each line stops on its own finish date (planned at the baseline finish, forecast at the forecast finish).
+    const pts = endLinesAtFinish(curve);
     if (mode === 'week')
-      return curve.filter((p) => toDate(p.date).getUTCDay() === 0 || p.date === today).map((p) => ({ ...p, label: toDate(p.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit', timeZone: 'UTC' }) }));
-    // One point per month: the month-end value (or the reporting date for the current month). Actual keeps its last real value.
-    const m = new Map<string, SPoint>();
-    const lastActual = new Map<string, number>();
-    for (const p of curve) {
-      m.set(p.date.slice(0, 7), p);
-      if (p.actual != null) lastActual.set(p.date.slice(0, 7), p.actual);
+      // Sundays, the reporting date, and the exact dates where a line finishes.
+      return pts.filter((p) => toDate(p.date).getUTCDay() === 0 || p.date === today || p.end).map((p) => ({ ...p, label: toDate(p.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit', timeZone: 'UTC' }) }));
+    // One point per month: each line's last value in that month (month end, the reporting date, or its finish date).
+    const m = new Map<string, Pt>();
+    const lastOf = { planned: new Map<string, number>(), actual: new Map<string, number>(), forecast: new Map<string, number>() };
+    for (const p of pts) {
+      const k = p.date.slice(0, 7);
+      m.set(k, p);
+      for (const s of ['planned', 'actual', 'forecast'] as const) if (p[s] != null) lastOf[s].set(k, p[s] as number);
     }
-    return [...m.entries()].map(([k, p]) => ({ ...p, actual: lastActual.get(k) ?? null, label: toDate(`${k}-01`).toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' }) }));
+    return [...m.entries()].map(([k, p]) => ({ ...p, planned: lastOf.planned.get(k) ?? null, actual: lastOf.actual.get(k) ?? null, forecast: lastOf.forecast.get(k) ?? null, label: toDate(`${k}-01`).toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' }) }));
     }
   }, [curve, mode, today]);
   const plannedNow = plannedPct ?? [...curve].reverse().find((p) => p.date <= today)?.planned ?? 0;

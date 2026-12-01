@@ -20,8 +20,32 @@ export function tint(hex: string, amount: number): string {
   return `#${c.map((v) => Math.round(v + (255 - v) * amount).toString(16).padStart(2, '0')).join('')}`;
 }
 
-/** Cuts a section S-curve a little after the section is finished, so the curve fills the chart. */
-export function trimCurve<T extends { planned: number; actual: number | null; forecast: number | null }>(curve: T[], pad = 2): T[] {
+type CurvePoint = { date: string; planned: number; actual: number | null; forecast: number | null };
+export type DisplayPoint<T extends CurvePoint> = Omit<T, 'planned'> & { planned: number | null; /** a line ends on this date */ end?: boolean };
+
+/**
+ * For drawing: each line stops on the date it reaches 100% (planned at its finish date, forecast at the forecast
+ * finish, actual when the work is complete) instead of running flat at 100% to the end of the chart.
+ * Dates after the last line has ended are dropped.
+ */
+export function endLinesAtFinish<T extends CurvePoint>(curve: T[]): DisplayPoint<T>[] {
+  const done = { planned: false, actual: false, forecast: false };
+  const out = curve.map((q) => {
+    const p: DisplayPoint<T> = { ...q };
+    for (const k of ['planned', 'actual', 'forecast'] as const) {
+      const v = q[k];
+      if (done[k]) p[k] = null;
+      else if (v != null && v >= 100) { done[k] = true; p.end = true; }
+    }
+    return p;
+  });
+  let last = out.length - 1;
+  while (last > 0 && out[last].planned == null && out[last].actual == null && out[last].forecast == null) last--;
+  return out.slice(0, last + 1);
+}
+
+/** Cuts a section S-curve where the section is finished, so the curve fills the chart. */
+export function trimCurve<T extends { planned: number; actual: number | null; forecast: number | null }>(curve: T[], pad = 0): T[] {
   const first = (f: (p: T) => boolean) => curve.findIndex(f);
   const p = first((q) => q.planned >= 99.5);
   const a = first((q) => q.actual != null && q.actual >= 99.5);
