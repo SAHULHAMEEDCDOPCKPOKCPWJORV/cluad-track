@@ -21,7 +21,7 @@ export function SCurvePanel({ curve, today, baseline, forecast, actualPct, heigh
   plannedPct?: number;
 }) {
   const anim = !useReducedMotion();
-  const [ownMode, setMode] = useState<'week' | 'month'>('month');
+  const [ownMode, setMode] = useState<'week' | 'month'>('week'); // weekly first; Monthly is one click away
   const mode = forcedMode ?? ownMode;
   const data = useMemo(() => {
     // Every S-curve starts from 0% at the start of the work (the day before the first planned activity).

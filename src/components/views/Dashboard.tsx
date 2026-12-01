@@ -43,7 +43,7 @@ if (!secOfDept.size) return false;
 return [...secOfDept.values()].every((x) => x.size === 1) && [...deptOfSec.values()].every((x) => x.size === 1);
 }, [activities]);
 const groupBy: 'department' | 'section' = deptMatchesSection ? 'department' : 'section';
-const [curveMode, setCurveMode] = useState<'week' | 'month'>('month');
+const [curveMode, setCurveMode] = useState<'week' | 'month'>('week'); // section S-curves open weekly too
 const sectionCurves = useMemo(
 () => {
 const groups = groupBy === 'department' ? m.depts : m.sections;
@@ -211,7 +211,7 @@ return (
 <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-slate-300">{groupBy === 'department' ? 'Department-wise' : 'Section-wise'} Individual S-Curves <span className="rounded bg-dark-700 px-2 py-0.5 font-mono text-[10px] normal-case text-slate-400">{sectionCurves.length} curves · {activities.length} activities · planned vs actual vs forecast</span></h2>
 <div className="flex flex-wrap gap-2">
 <div className="flex rounded-lg border border-dark-600 bg-dark-900 p-1 text-xs">
-{(['month', 'week'] as const).map((k) => (
+{(['week', 'month'] as const).map((k) => (
 <button key={k} onClick={() => setCurveMode(k)} className={`rounded-md px-3 py-1 font-semibold ${curveMode === k ? 'bg-brand-blue text-white' : 'text-slate-400 hover:text-white'}`}>{k === 'month' ? 'Monthly' : 'Weekly'}</button>
 ))}
 </div>
