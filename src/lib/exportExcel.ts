@@ -8,7 +8,6 @@ import type { WorkCalendar } from './calendar';
 import { downloadBlob } from './excelImport';
 import { sCurvePng, donutPng, barsPng } from './chartImage';
 import { sectionColorMap, tint, trimCurve } from './sectionColors';
-import { activityPerformance } from './performance';
 
 export interface ExportCtx {
   project: Project;
@@ -110,13 +109,13 @@ const bar = (pct: number, n = 10) => '█'.repeat(Math.round((Math.max(0, Math.m
 function activityRow(a: Activity, x: ExportCtx) {
   const m = x.an.byId.get(a.activityId)!;
   return [a.sNo, a.activityId, a.activityName, a.section, a.department, a.incharge || '', a.isMilestone ? 0 : a.plannedDuration, fmt(a.plannedStartDate), fmt(a.plannedEndDate),
-    a.actualDuration ?? '', fmt(a.actualStartDate), fmt(a.actualEndDate), a.progressPercent, activityPerformance(a) ?? 0, m.status, m.delayDays, fmt(m.forecastEnd),
+    a.actualDuration ?? '', fmt(a.actualStartDate), fmt(a.actualEndDate), a.progressPercent, m.status, m.delayDays, fmt(m.forecastEnd),
     m.critical ? 'Yes' : '', a.delayReason || '', a.remarks];
 }
 const ACT_COLS: Col[] = [
   { h: 'S.No', w: 6 }, { h: 'Activity ID', w: 11 }, { h: 'Activity Name', w: 46 }, { h: 'Section', w: 28 }, { h: 'Dept', w: 7, align: 'center' }, { h: 'Incharge', w: 16 },
   { h: 'Planned Duration', w: 10 }, { h: 'Planned Start', w: 12 }, { h: 'Planned End', w: 12 }, { h: 'Actual Duration', w: 10 }, { h: 'Actual Start', w: 12 }, { h: 'Actual End', w: 12 },
-  { h: 'Progress %', w: 10 }, { h: 'Incharge Perf %', w: 10, fmt: '0"%"' }, { h: 'Status', w: 12 }, { h: 'Delay (wd)', w: 9 }, { h: 'Forecast End', w: 12 }, { h: 'Critical', w: 8, align: 'center' },
+  { h: 'Progress %', w: 10 }, { h: 'Status', w: 12 }, { h: 'Delay (wd)', w: 9 }, { h: 'Forecast End', w: 12 }, { h: 'Critical', w: 8, align: 'center' },
   { h: 'Delay Reason', w: 28 }, { h: 'Remarks', w: 36 },
 ];
 

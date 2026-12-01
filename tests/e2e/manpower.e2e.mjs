@@ -1,0 +1,137 @@
+// End-to-end tests for Manpower Management (Civil & Site Execution), against a demo server with throwaway data.
+const BASE = process.env.TEST_BASE_URL || 'http://localhost:3111';
+const RUN = Math.floor(Math.random() * 250);
+let ipN = 0;
+const results = [];
+const check = (name, cond, extra = '') => results.push([cond ? 'PASS' : 'FAIL', name, cond ? '' : extra]);
+const iso = (d) => d.toISOString().slice(0, 10);
+const IST = () => new Date(Date.now() + 330 * 60000);
+const today = iso(IST());
+const add = (d, n) => iso(new Date(new Date(`${d}T00:00:00Z`).getTime() + n * 86400000));
+const dow = (d) => new Date(`${d}T00:00:00Z`).getUTCDay();
+
+class Client {
+  constructor() { this.jar = new Map(); this.ip = `10.${100 + (RUN % 100)}.${++ipN}.9`; }
+  async call(method, path, json) {
+    const headers = { 'Content-Type': 'application/json', 'x-real-ip': this.ip, Cookie: [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ') };
+    const r = await fetch(BASE + path, { method, headers, body: json === undefined ? undefined : JSON.stringify(json) });
+    for (const c of r.headers.getSetCookie?.() ?? []) { const [kv] = c.split(';'); const i = kv.indexOf('='); const k = kv.slice(0, i), v = kv.slice(i + 1); if (v === '' || /max-age=0/i.test(c)) this.jar.delete(k); else this.jar.set(k, v); }
+    return { status: r.status, data: await r.json().catch(() => ({})) };
+  }
+  login(email) { return this.call('POST', '/api/auth/login', { email, password: 'Demo-pass1' }); }
+}
+
+const admin = new Client(); await admin.login('plan@swelect.com');
+const PW = 'manpower-pw';
+const created = await admin.call('POST', '/api/projects', { name: `Manpower ${RUN}`, capacityMw: 3, plannedStartDate: add(today, -60), projectPassword: PW });
+const P = created.data.project.id;
+const civ = created.data.activities.filter((a) => /civil/i.test(a.section));
+const nonCiv = created.data.activities.find((a) => !/civil|site\s*execution/i.test(a.section));
+check('demo project has Civil activities', civ.length >= 3, String(civ.length));
+const [A, B, C] = civ.map((a) => a.activityId);
+
+// A: in progress since 6 days ago (no actual end) -> rows up to today, includes a Sunday
+// B: started 2 days ago, forecast actual end in 5 days (via import, keeps progress < 100) -> future rows
+const aStart = add(today, -6);
+let r = await admin.call('PUT', `/api/projects/${P}/activities`, { activities: [{ activityId: A, actualStartDate: aStart, progressPercent: 40 }] });
+check('set actual start on activity A', r.status === 200, JSON.stringify(r.data).slice(0, 200));
+r = await admin.call('PUT', `/api/projects/${P}/activities`, { action: 'import', activities: [{ activityId: B, actualStartDate: add(today, -2), actualEndDate: add(today, 5), progressPercent: 30 }] });
+check('set actual dates on activity B', r.status === 200, JSON.stringify(r.data).slice(0, 200));
+
+// ── access ──
+const land = new Client(); await land.login('land@swelect.com');
+await land.call('POST', `/api/projects/${P}/unlock`, { password: PW });
+check('Land department: no access to manpower (403)', (await land.call('GET', `/api/projects/${P}/manpower`)).status === 403);
+check('Land department: cannot save manpower (403)', (await land.call('PUT', `/api/projects/${P}/manpower`, { entries: [{ activityId: A, date: today, planned: 1 }] })).status === 403);
+const site = new Client(); await site.login('site@swelect.com');
+check('Site user: project locked until its password (423)', (await site.call('GET', `/api/projects/${P}/manpower`)).status === 423);
+await site.call('POST', `/api/projects/${P}/unlock`, { password: PW });
+const g1 = await site.call('GET', `/api/projects/${P}/manpower`);
+check('Site Execution user can open manpower (200)', g1.status === 200, String(g1.status));
+check('only Civil & Site Execution activities are returned', g1.data.activities.length === civ.length && g1.data.activities.every((a) => /civil|site\s*execution/i.test(a.section)));
+check('non-civil activity is not included', !g1.data.activities.some((a) => a.activityId === nonCiv.activityId));
+check('site user can edit', g1.data.canEdit === true);
+check('no sample/random manpower values exist', g1.data.daily.length === 0);
+
+// ── daily entry ──
+const work = [0, -1, -2, -3, -4, -5, -6].map((n) => add(today, n)).find((d) => dow(d) !== 0);
+r = await site.call('PUT', `/api/projects/${P}/manpower`, { entries: [{ activityId: A, date: work, planned: 12, actual: 9, siteIncharge: 'Ravi', remarks: 'Rain in afternoon' }] });
+check('save planned / actual for a working day', r.status === 200, JSON.stringify(r.data));
+r = await site.call('PUT', `/api/projects/${P}/manpower`, { entries: [{ activityId: A, date: work, actual: 10 }] });
+check('second save of the same day updates it', r.status === 200);
+let g = await site.call('GET', `/api/projects/${P}/manpower`);
+const same = g.data.daily.filter((x) => x.activityId === A && x.date === work);
+check('no duplicate record for the same activity and date', same.length === 1, String(same.length));
+check('values kept per field (planned 12, actual 10, incharge, remarks)', same[0]?.planned === 12 && same[0]?.actual === 10 && same[0]?.siteIncharge === 'Ravi' && same[0]?.remarks === 'Rain in afternoon', JSON.stringify(same[0]));
+check('who saved it is recorded', same[0]?.updatedBy === 'site@swelect.com' && same[0]?.createdBy === 'site@swelect.com' && !!same[0]?.updatedAt);
+const other = [0, -1, -2, -3, -4, -5, -6].map((n) => add(today, n)).filter((d) => dow(d) !== 0 && d !== work)[0];
+await site.call('PUT', `/api/projects/${P}/manpower`, { entries: [{ activityId: A, date: other, planned: 20, actual: 20 }] });
+g = await site.call('GET', `/api/projects/${P}/manpower`);
+check('different numbers on different days (no repetition)', g.data.daily.filter((x) => x.activityId === A).map((x) => x.planned).sort().join(',') === '12,20');
+
+// ── validation ──
+check('date before the actual start is refused', (await site.call('PUT', `/api/projects/${P}/manpower`, { entries: [{ activityId: A, date: add(aStart, -1), planned: 5 }] })).status === 400);
+check('activity not started (no actual dates) is refused', (await site.call('PUT', `/api/projects/${P}/manpower`, { entries: [{ activityId: C, date: today, planned: 5 }] })).status === 400);
+check('non-civil activity is refused', (await site.call('PUT', `/api/projects/${P}/manpower`, { entries: [{ activityId: nonCiv.activityId, date: today, planned: 5 }] })).status === 400);
+for (const bad of [-1, 2.5, 'abc', 10001]) check(`invalid count ${bad} refused`, (await site.call('PUT', `/api/projects/${P}/manpower`, { entries: [{ activityId: A, date: work, planned: bad }] })).status === 400);
+const future = [1, 2, 3, 4, 5].map((n) => add(today, n)).find((d) => dow(d) !== 0);
+check('planned manpower for a future day is allowed', (await site.call('PUT', `/api/projects/${P}/manpower`, { entries: [{ activityId: B, date: future, planned: 15 }] })).status === 200);
+check('actual manpower for a future day is refused', (await site.call('PUT', `/api/projects/${P}/manpower`, { entries: [{ activityId: B, date: future, actual: 15 }] })).status === 400);
+
+// ── Sundays ──
+const sunday = [0, -1, -2, -3, -4, -5, -6].map((n) => add(today, n)).find((d) => dow(d) === 0);
+check('the 7-day range contains a Sunday', !!sunday);
+check('Sunday: numbers refused until marked as a work day', (await site.call('PUT', `/api/projects/${P}/manpower`, { entries: [{ activityId: A, date: sunday, planned: 4 }] })).status === 400);
+r = await site.call('PUT', `/api/projects/${P}/manpower`, { entries: [{ activityId: A, date: sunday, offDayWork: true, planned: 4, actual: 4 }] });
+check('Sunday: authorised work can be recorded', r.status === 200, JSON.stringify(r.data));
+
+// ── holidays ──
+const hDate = [0, -1, -2, -3, -4, -5, -6].map((n) => add(today, n)).find((d) => dow(d) !== 0 && d !== work && d !== other);
+check('non-admin cannot add a company holiday (403)', (await site.call('POST', '/api/company-holidays', { date: hDate, name: 'Site X' })).status === 403);
+const hl = await site.call('GET', '/api/company-holidays');
+check('Tamil Nadu holidays are loaded as pending', hl.status === 200 && hl.data.holidays.some((h) => h.date === '2026-01-15' && h.name === 'Pongal' && h.status === 'pending'));
+r = await admin.call('POST', '/api/company-holidays', { date: hDate, name: `Test Holiday ${RUN}` });
+check('admin adds a company holiday (pending)', r.status === 201 && r.data.holiday.status === 'pending', JSON.stringify(r.data));
+check('a PENDING holiday does not close the day', (await site.call('PUT', `/api/projects/${P}/manpower`, { entries: [{ activityId: A, date: hDate, planned: 3 }] })).status === 200);
+r = await admin.call('PATCH', '/api/company-holidays', { date: hDate, status: 'approved' });
+check('admin approves the holiday', r.status === 200 && r.data.holiday.status === 'approved' && r.data.holiday.approvedBy === 'plan@swelect.com');
+check('an APPROVED holiday closes the day for new numbers', (await site.call('PUT', `/api/projects/${P}/manpower`, { entries: [{ activityId: A, date: hDate, planned: 7 }] })).status === 400);
+check('...unless authorised as off-day work', (await site.call('PUT', `/api/projects/${P}/manpower`, { entries: [{ activityId: A, date: hDate, offDayWork: true, planned: 7 }] })).status === 200);
+check('non-admin cannot approve holidays (403)', (await site.call('PATCH', '/api/company-holidays', { date: hDate, status: 'rejected' })).status === 403);
+
+// ── Master Schedule sync ──
+r = await admin.call('PUT', `/api/projects/${P}/activities`, { activities: [{ activityId: A, activityName: `Renamed civil work ${RUN}` }] });
+g = await site.call('GET', `/api/projects/${P}/manpower`);
+check('activity rename in Master Schedule shows in manpower', g.data.activities.find((a) => a.activityId === A)?.activityName === `Renamed civil work ${RUN}`);
+r = await admin.call('PUT', `/api/projects/${P}/activities`, { activities: [{ activityId: A, actualStartDate: today }] });
+g = await site.call('GET', `/api/projects/${P}/manpower`);
+const a2 = g.data.activities.find((a) => a.activityId === A);
+check('actual start change in Master Schedule shows in manpower', a2?.actualStartDate === today, a2?.actualStartDate);
+check('records outside the new dates are kept (not deleted)', g.data.daily.some((x) => x.activityId === A && x.date === work && x.planned === 12));
+
+// ── persistence across logout / login ──
+await site.call('POST', '/api/auth/logout');
+check('after logout: no access (401)', (await site.call('GET', `/api/projects/${P}/manpower`)).status === 401);
+await site.login('site@swelect.com');
+await site.call('POST', `/api/projects/${P}/unlock`, { password: PW });
+g = await site.call('GET', `/api/projects/${P}/manpower`);
+check('after login again: records are still there', g.status === 200 && g.data.daily.filter((x) => x.activityId === A).length >= 4);
+
+// ── site incharges ──
+check('add a site incharge', (await site.call('POST', `/api/projects/${P}/manpower/incharges`, { name: 'Kumar', phone: '98400 00000' })).status === 201);
+check('assign a site incharge to an activity', (await site.call('PUT', `/api/projects/${P}/manpower/settings`, { activityId: A, siteIncharge: 'Kumar' })).status === 200);
+g = await site.call('GET', `/api/projects/${P}/manpower`);
+check('assignment saved', g.data.settings.find((s) => s.activityId === A)?.siteIncharge === 'Kumar' && g.data.incharges.some((i) => i.name === 'Kumar'));
+check('cannot assign incharge to a non-civil activity', (await site.call('PUT', `/api/projects/${P}/manpower/settings`, { activityId: nonCiv.activityId, siteIncharge: 'Kumar' })).status === 400);
+
+// ── audit trail ──
+const au = await admin.call('GET', `/api/audit?projectId=${P}`);
+check('manpower changes are in the activity history with the user', au.data.logs.some((l) => l.action === 'MANPOWER_UPDATED' && l.userEmail === 'site@swelect.com'));
+
+// clean up the test holiday
+await admin.call('DELETE', `/api/company-holidays?date=${hDate}`);
+
+for (const x of results) console.log(x.join('  '));
+const failed = results.filter((x) => x[0] === 'FAIL').length;
+console.log(`\n${results.length - failed}/${results.length} passed`);
+process.exit(failed ? 1 : 0);

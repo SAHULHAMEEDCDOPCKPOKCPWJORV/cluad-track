@@ -3,7 +3,7 @@
 // no activity or section counts are hard-coded anywhere.
 import type { Activity } from './types';
 import { addDays, toDate, toIso, type WorkCalendar } from './calendar';
-import type { SPoint } from './schedule';
+import { weightsFor, type SPoint } from './schedule';
 
 export interface ForecastHint {
   forecastStart?: string;
@@ -103,13 +103,17 @@ export function buildTimePhasedSCurve(acts: Activity[], opt: SCurveOptions): SCu
   const hi = addDays([...dates, today].reduce(maxIso), 120);
   const idx = new DayIndex(cal, lo, hi);
 
-  // 2. Weights: planned duration (at least 1 day) over the total planned days of these activities.
+  // 2. Weights: the same approved weightages as the progress KPIs and reports (duration-based when none are
+  //    approved), so the S-curve's actual-today and the "Physical progress %" gauge equal the overall progress.
+  //    Only if every weight is zero (e.g. a section of milestones) fall back to planned days, at least 1 each.
   const days = acts.map((a) => {
     const d = Number(a.plannedDuration);
     return Math.max(1, Number.isFinite(d) && d > 0 ? d : idx.wd(a.plannedStartDate, a.plannedEndDate));
   });
   const totalPlanDays = days.reduce((s, d) => s + d, 0);
-  const w = days.map((d) => d / totalPlanDays);
+  const approved = weightsFor(acts);
+  const approvedSum = approved.reduce((s, x) => s + x, 0);
+  const w = approvedSum > 0 ? approved.map((x) => x / approvedSum) : days.map((d) => d / totalPlanDays);
 
   // Per-activity inputs, normalised once.
   const rows = acts.map((a, i) => {

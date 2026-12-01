@@ -13,5 +13,12 @@ for (let i = 0; ; i++) {
   if (i > 60) { console.error('Server did not start'); stop(1); }
   await new Promise((r) => setTimeout(r, 500));
 }
-const t = spawn(process.execPath, ['tests/e2e/project-lock.e2e.mjs'], { env: { ...process.env, TEST_BASE_URL: BASE }, stdio: 'inherit' });
-t.on('exit', (code) => stop(code ?? 1));
+// Run every end-to-end test file in turn; stop at the first failure.
+const files = ['tests/e2e/project-lock.e2e.mjs', 'tests/e2e/manpower.e2e.mjs'];
+let failed = 0;
+for (const f of files) {
+  console.log(`\n▶ ${f}`);
+  const code = await new Promise((res) => spawn(process.execPath, [f], { env: { ...process.env, TEST_BASE_URL: BASE }, stdio: 'inherit' }).on('exit', res));
+  if (code !== 0) { failed++; break; }
+}
+stop(failed ? 1 : 0);

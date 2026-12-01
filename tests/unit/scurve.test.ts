@@ -44,3 +44,16 @@ test('actual line stops when the work is complete', () => {
   assert.equal(lastActual.actual, 100);
   assert.ok(lastActual.date < '2026-02-20', `actual should stop at completion, not run on to today (${lastActual.date})`);
 });
+
+test('"Physical progress %" (S-curve actual today) equals the overall progress KPI', async () => {
+  const { earnedPct } = await import('../../src/lib/schedule');
+  const mixed = [
+    act('A', '2026-01-05', '2026-01-31', 20, 100, { actualStartDate: '2026-01-05', actualEndDate: '2026-01-31', weightage: 30 }),
+    act('B', '2026-02-02', '2026-03-14', 30, 40, { actualStartDate: '2026-02-10', weightage: 50 }),
+    act('C', '2026-02-02', '2026-02-02', 0, 100, { actualStartDate: '2026-02-02', actualEndDate: '2026-02-02', weightage: 0 }),
+    act('M', '2026-03-14', '2026-03-14', 0, 0, { isMilestone: true, weightage: 20 }),
+  ];
+  const sc = buildTimePhasedSCurve(mixed, { cal, today: '2026-02-20' });
+  assert.equal(Math.round(sc.actualToday * 1000) / 1000, Math.round(earnedPct(mixed) * 1000) / 1000);
+  assert.equal(Math.round(earnedPct(mixed) * 1000) / 1000, 50); // 30*100% + 50*40% + 0 + 20*0% = 50
+});

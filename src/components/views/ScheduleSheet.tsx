@@ -15,7 +15,6 @@ import { fmt, addDays, toDate, isValidIso, type WorkCalendar } from '@/lib/calen
 import { weightsFor } from '@/lib/schedule';
 import { generateReport } from '@/lib/report';
 import ImportModal from './ImportModal';
-import { activityPerformance, BAND_COLORS, bandOf } from '@/lib/performance';
 import { sectionColorMap } from '@/lib/sectionColors';
 import { AlertTriangle, UserRound } from 'lucide-react';
 
@@ -234,7 +233,6 @@ export default function ScheduleSheet() {
                 ))}
                 <th className={clsx(th, 'text-violet-300')}>Activity Incharge{colEdit && <Pencil className="ml-1.5 inline h-3 w-3 opacity-60" />}</th>
                 <th className={clsx(th, 'text-rose-300')}>Delay Reason{colEdit && <Pencil className="ml-1.5 inline h-3 w-3 opacity-60" />}</th>
-                <th className={clsx(th, 'text-center text-emerald-300')} title="Completed = 100%, not completed = 0%. Double-click a cell to enter your own value.">Incharge Perf %{colEdit && <Pencil className="ml-1.5 inline h-3 w-3 opacity-60" />}</th>
                 <th className={clsx(th, 'text-center text-slate-300')}>Actions</th>
               </tr>
             </thead>
@@ -253,7 +251,7 @@ export default function ScheduleSheet() {
                 return (
                   <Fragment key={g}>
                     <tr style={{ background: `linear-gradient(90deg, ${color}33, ${color}0d 60%, transparent)` }}>
-                      <td colSpan={14} className="border-b px-3 py-2.5" style={{ borderLeft: `4px solid ${color}`, borderBottomColor: `${color}55` }}>
+                      <td colSpan={13} className="border-b px-3 py-2.5" style={{ borderLeft: `4px solid ${color}`, borderBottomColor: `${color}55` }}>
                         <div className="flex flex-wrap items-center gap-2.5">
                           <button onClick={() => toggle(g)} className="text-slate-300">{isCol ? <ChevronRight className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}</button>
                           <span className="h-3 w-3 rounded-full" style={{ background: color, boxShadow: `0 0 8px ${color}` }} />
@@ -319,13 +317,6 @@ export default function ScheduleSheet() {
                                   : mm.delayDays > 0 ? <span className="flex items-center gap-1 text-xs text-rose-400"><AlertTriangle className="h-3.5 w-3.5" />Reason needed</span> : <span className="text-slate-600">—</span>, 'max-w-[240px] border-b border-dark-800 px-3', { placeholder: 'Why is it delayed?' })}
                             </>
                           )}
-                          {colEdit && canEdit ? cellIn(a, 'inchargePerf', 'number', { min: 0, max: 100, placeholder: 'auto' }) : (() => {
-                            // Completed = 100%, not completed = 0%, unless a value was typed in (double-click to edit, clear it to go back to auto).
-                            const p = activityPerformance(r, cal, m.today) ?? 0;
-                            const manual = r.inchargePerf != null;
-                            return vc(a, 'inchargePerf', 'number', <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 font-mono text-xs font-bold" style={{ color: BAND_COLORS[bandOf(p)], background: `${BAND_COLORS[bandOf(p)]}1f` }} title={manual ? 'Entered manually (clear the cell to use automatic 100% / 0%)' : 'Automatic: completed = 100%, not completed = 0%'}>{p}%{manual && <Pencil className="h-2.5 w-2.5 opacity-70" />}</span>,
-                              'border-b border-dark-800 px-2 text-center', { min: 0, max: 100, placeholder: 'auto' });
-                          })()}
                           <td className="border-b border-dark-800 px-2 text-center">
                             <button disabled={!canEdit} onClick={() => setEditRow(byId.get(a.activityId) ?? a)} className="inline-flex items-center gap-1 rounded-md border border-brand-blue/50 bg-brand-blue/10 px-2.5 py-1 text-xs font-semibold text-blue-300 hover:bg-brand-blue/20 disabled:opacity-40"><Pencil className="h-3 w-3" />Edit</button>
                           </td>
@@ -420,7 +411,6 @@ function EditActivityModal({ act, onClose }: { act: Activity; onClose: () => voi
           </button>
         </Field>
         <Field label="Activity incharge"><Input className="w-full" list="incharge-list" value={r.incharge ?? ''} onChange={(e) => set('incharge', e.target.value)} placeholder="Staff name" /></Field>
-        <Field label="Incharge performance % (blank = auto)"><Input className="w-full" type="number" min={0} max={100} placeholder={r.progressPercent >= 100 ? 'auto: 100' : 'auto: 0'} value={r.inchargePerf ?? ''} onChange={(e) => setR((cur) => ({ ...cur, inchargePerf: e.target.value === '' ? null : Number(e.target.value) }))} /></Field>
         <Field label="Delay reason (if delayed)"><Input className="w-full" value={r.delayReason ?? ''} onChange={(e) => set('delayReason', e.target.value)} placeholder="e.g. Land owner dispute, material not delivered" /></Field>
         <div className="md:col-span-3"><Field label="Remarks / hold reason"><Input className="w-full" value={r.remarks ?? ''} onChange={(e) => set('remarks', e.target.value)} /></Field></div>
       </div>

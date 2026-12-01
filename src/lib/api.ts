@@ -6,6 +6,7 @@ import type { ReputationReport, Review } from '@/server/reputation';
 import type { AccountView, PostView, SyncResult } from '@/server/social';
 import type { Lead, LeadInput, LeadPatch } from '@/server/leads';
 import type { Company, NewsSource, Recipients, SalesPerson, SecretName } from '@/server/config';
+import type { CompanyHoliday, MPActivitySetting, MPDaily, SiteIncharge } from './manpower';
 
 export type { Digest, NewsItem, ReputationReport, Review, AccountView, PostView, Lead, LeadPatch, Company, NewsSource, Recipients, SalesPerson, SecretName };
 export interface LastFetch { at: string; added: number; sources: FetchReport[] }
@@ -34,6 +35,13 @@ export interface ProjectSummary {
 }
 
 export interface LiveChange { id: string; projectId: string; projectName: string | null; activityId: string | null; action: string; by: string | null; email: string | null; at: string }
+
+export interface ManpowerEntry { activityId: string; date: string; planned?: number | null; actual?: number | null; siteIncharge?: string | null; remarks?: string | null; offDayWork?: boolean }
+export interface ManpowerData {
+  project: { id: string; name: string; location: string; capacityMw: number };
+  activities: Activity[]; daily: MPDaily[]; settings: MPActivitySetting[]; incharges: SiteIncharge[]; holidays: CompanyHoliday[];
+  today: string; canEdit: boolean; isAdmin: boolean;
+}
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -71,6 +79,17 @@ export const api = {
   projects: () => req<{ projects: Project[]; summaries: ProjectSummary[] }>('/api/projects'),
   project: (id: string) => req<{ project: Project; activities: Activity[] }>(`/api/projects/${encodeURIComponent(id)}`),
   createProject: (p: Partial<Project> & { projectPassword?: string }) => req<{ project: Project; activities: Activity[] }>('/api/projects', { method: 'POST', json: p }),
+  // ── Manpower Management (Civil & Site Execution) ──
+  manpower: (id: string) => req<ManpowerData>(`/api/projects/${encodeURIComponent(id)}/manpower`),
+  saveManpower: (id: string, entries: ManpowerEntry[]) => req<{ saved: MPDaily[] }>(`/api/projects/${encodeURIComponent(id)}/manpower`, { method: 'PUT', json: { entries } }),
+  setActivityIncharge: (id: string, activityId: string, siteIncharge: string | null) => req<{ ok: boolean }>(`/api/projects/${encodeURIComponent(id)}/manpower/settings`, { method: 'PUT', json: { activityId, siteIncharge } }),
+  addSiteIncharge: (id: string, name: string, phone?: string) => req<{ ok: boolean }>(`/api/projects/${encodeURIComponent(id)}/manpower/incharges`, { method: 'POST', json: { name, phone } }),
+  removeSiteIncharge: (id: string, name: string) => req<{ ok: boolean }>(`/api/projects/${encodeURIComponent(id)}/manpower/incharges?name=${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  companyHolidays: () => req<{ holidays: CompanyHoliday[] }>('/api/company-holidays'),
+  addCompanyHoliday: (h: { date: string; name: string; reference?: string; approve?: boolean }) => req<{ holiday: CompanyHoliday }>('/api/company-holidays', { method: 'POST', json: h }),
+  loadTnHolidays: (year: number) => req<{ added: number }>('/api/company-holidays', { method: 'POST', json: { action: 'load-tn', year } }),
+  updateCompanyHoliday: (h: { date: string; name?: string; reference?: string | null; status?: 'pending' | 'approved' | 'rejected' }) => req<{ holiday: CompanyHoliday }>('/api/company-holidays', { method: 'PATCH', json: h }),
+  deleteCompanyHoliday: (date: string) => req<{ ok: boolean }>(`/api/company-holidays?date=${date}`, { method: 'DELETE' }),
   /** Opens a password-protected project; every other project is locked again. */
   unlockProject: (id: string, password: string) => req<{ ok: boolean }>(`/api/projects/${encodeURIComponent(id)}/unlock`, { method: 'POST', json: { password } }),
   /** Locks a project again ('_all' = every project). */

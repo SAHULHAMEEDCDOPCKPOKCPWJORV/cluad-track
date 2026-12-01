@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import clsx from 'clsx';
 import {
   LayoutGrid, GanttChartSquare, FileSpreadsheet, AlertCircle, BrainCircuit, FolderOpen, CalendarDays, History, Users, LogOut, KeyRound, Menu,
-  CheckCircle2, XCircle, Lock, SlidersHorizontal, Zap, Cloud, Save, FileText, Loader2, Award, Home, Newspaper, ShieldCheck, BarChart3, Users2, Plug, UserCog,
+  CheckCircle2, XCircle, Lock, SlidersHorizontal, Zap, Cloud, Save, FileText, Loader2, Home, HardHat, Newspaper, ShieldCheck, BarChart3, Users2, Plug, UserCog,
 } from 'lucide-react';
 import { api, ApiError, type LiveChange, type ProjectSummary } from '@/lib/api';
 import { useLiveUpdates } from '@/lib/live';
@@ -20,12 +20,12 @@ import Dashboard from './views/Dashboard';
 import GanttView from './views/GanttView';
 import ScheduleSheet from './views/ScheduleSheet';
 import DelaysView from './views/DelaysView';
+import ManpowerView from './views/ManpowerView';
 import ReportView from './views/ReportView';
 import ProjectsView, { ProjectSetupPage } from './views/ProjectsView';
 import CalendarView from './views/CalendarView';
 import AuditView from './views/AuditView';
 import UsersView from './views/UsersView';
-import StaffView from './views/StaffView';
 import HomeView from './views/HomeView';
 import NewsView from './views/NewsView';
 import ReputationView from './views/ReputationView';
@@ -34,7 +34,7 @@ import LeadsView from './views/LeadsView';
 import SettingsView from './views/SettingsView';
 import AccessView from './views/AccessView';
 
-export type View = 'home' | 'projects' | 'setup' | 'schedule' | 'gantt' | 'dashboard' | 'delays' | 'staff' | 'report' | 'calendar' | 'news' | 'reputation' | 'social' | 'leads' | 'users' | 'audit' | 'access' | 'settings';
+export type View = 'home' | 'projects' | 'setup' | 'schedule' | 'gantt' | 'dashboard' | 'manpower' | 'delays' | 'report' | 'calendar' | 'news' | 'reputation' | 'social' | 'leads' | 'users' | 'audit' | 'access' | 'settings';
 
 export interface Model {
   cal: WorkCalendar;
@@ -89,8 +89,8 @@ const NAV: NavItem[] = [
   { view: 'schedule', label: 'Master Schedule', icon: <FileSpreadsheet className="h-[18px] w-[18px]" />, needsProject: true, group: 'Planning & Scheduling' },
   { view: 'gantt', label: 'Gantt Chart', icon: <GanttChartSquare className="h-[18px] w-[18px]" />, needsProject: true, group: 'Planning & Scheduling' },
   { view: 'dashboard', label: 'Project Dashboard', icon: <LayoutGrid className="h-[18px] w-[18px]" />, needsProject: true, group: 'Planning & Scheduling' },
+  { view: 'manpower', label: 'Manpower Management', icon: <HardHat className="h-[18px] w-[18px]" />, needsProject: true, group: 'Planning & Scheduling' },
   { view: 'delays', label: 'Delays & Hold Impact', icon: <AlertCircle className="h-[18px] w-[18px]" />, needsProject: true, group: 'Planning & Scheduling' },
-  { view: 'staff', label: 'Staff Performance', icon: <Award className="h-[18px] w-[18px]" />, needsProject: true, group: 'Planning & Scheduling' },
   { view: 'report', label: 'AI Project Report', icon: <BrainCircuit className="h-[18px] w-[18px]" />, needsProject: true, group: 'Planning & Scheduling' },
   { view: 'calendar', label: 'Holiday Calendar', icon: <CalendarDays className="h-[18px] w-[18px]" />, group: 'Planning & Scheduling' },
   { view: 'home', label: 'MarCom Home', icon: <Home className="h-[18px] w-[18px]" />, group: 'MarCom' },
@@ -103,15 +103,18 @@ const NAV: NavItem[] = [
   { view: 'access', label: 'Access Control', icon: <UserCog className="h-[18px] w-[18px]" />, group: 'Admin' },
   { view: 'settings', label: 'Connections & Settings', icon: <Plug className="h-[18px] w-[18px]" />, group: 'Admin' },
 ];
+/** The MarCom section (MarCom Home, Solar News, Reputation, Social Media, Leads) is hidden. Set to true to show it again. */
+const SHOW_MARCOM = false;
+
 /** The two main sections of the menu, each with its own colour so they read as separate areas. */
 const SECTION_STYLE: Record<string, { box: string; dot: string; text: string }> = {
   'Planning & Scheduling': { box: 'border-emerald-500/30 bg-emerald-500/10', dot: 'bg-emerald-400', text: 'text-emerald-300' },
   MarCom: { box: 'border-sky-500/30 bg-sky-500/10', dot: 'bg-sky-400', text: 'text-sky-300' },
 };
-const PROJECT_VIEWS: View[] = ['projects', 'setup', 'schedule', 'gantt', 'dashboard', 'delays', 'staff', 'report', 'calendar'];
+const PROJECT_VIEWS: View[] = ['projects', 'setup', 'schedule', 'gantt', 'dashboard', 'manpower', 'delays', 'report', 'calendar'];
 /** Which access-control area each page belongs to (null = Home / admin-only pages). */
 const moduleOf = (v: View): ModuleKey | null =>
-  PROJECT_VIEWS.includes(v) ? 'projects' : v === 'news' || v === 'reputation' || v === 'social' || v === 'leads' || v === 'users' || v === 'audit' ? v : null;
+  v === 'manpower' ? 'manpower' : PROJECT_VIEWS.includes(v) ? 'projects' : v === 'news' || v === 'reputation' || v === 'social' || v === 'leads' || v === 'users' || v === 'audit' ? v : null;
 const allowed = (u: SessionUser, v: View) => (v === 'settings' || v === 'access' ? u.role === 'Admin' : v === 'home' || canView(u, moduleOf(v)!));
 
 const STATUS_PILL: Record<string, string> = { Planning: 'text-violet-300 border-violet-400/40 bg-violet-500/10', 'In Progress': 'text-blue-300 border-blue-400/40 bg-blue-500/10', 'On Hold': 'text-emerald-300 border-emerald-400/40 bg-emerald-500/10', Completed: 'text-emerald-300 border-emerald-400/40 bg-emerald-500/10' };
@@ -342,7 +345,7 @@ function Workspace({ user, storeKind, onLogout, onUser }: { user: SessionUser; s
     }
   };
 
-  const navItems = NAV.filter((n) => allowed(user, n.view));
+  const navItems = NAV.filter((n) => allowed(user, n.view) && (SHOW_MARCOM || n.group !== 'MarCom'));
   const current = navItems.find((n) => n.view === view) ?? navItems.find((n) => n.view === 'projects') ?? navItems.find((n) => n.view === 'home') ?? navItems[0];
   const onProjectPage = PROJECT_VIEWS.includes(current.view);
   let body: ReactNode;
@@ -357,10 +360,10 @@ function Workspace({ user, storeKind, onLogout, onUser }: { user: SessionUser; s
     body = {
       home: <HomeView />, news: <NewsView />, reputation: <ReputationView />, social: <SocialView />, leads: <LeadsView />, settings: <SettingsView />, access: <AccessView />,
       projects: <ProjectsView />, setup: <ProjectSetupPage />, schedule: <ScheduleSheet />, gantt: <GanttView />, dashboard: <Dashboard />,
-      delays: <DelaysView />, staff: <StaffView />, report: <ReportView />, calendar: <CalendarView />, users: <UsersView />, audit: <AuditView />,
+      manpower: <ManpowerView />, delays: <DelaysView />, report: <ReportView />, calendar: <CalendarView />, users: <UsersView />, audit: <AuditView />,
     }[current.view];
 
-  const badges: Partial<Record<View, string>> = { projects: 'Home', schedule: `${visible.length || 165} Act`, delays: 'Live Risk', report: 'AI', staff: 'Incharge', };
+  const badges: Partial<Record<View, string>> = { projects: 'Home', schedule: `${visible.length || 165} Act`, delays: 'Live Risk', report: 'AI', };
   const timeStr = savedAt?.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' });
 
   return (
@@ -375,7 +378,7 @@ function Workspace({ user, storeKind, onLogout, onUser }: { user: SessionUser; s
               <span className="font-mono text-[11px] font-bold tracking-[0.15em] text-solar-gold">SWELECT WORKSPACE</span>
               <span className="h-2 w-2 rounded-full bg-brand-emerald" />
             </div>
-            <div className="font-mono text-[11px] text-slate-400">Planning &amp; Scheduling · MarCom</div>
+            <div className="font-mono text-[11px] text-slate-400">{SHOW_MARCOM ? 'Planning & Scheduling · MarCom' : 'Planning & Scheduling'}</div>
           </div>
           {project && onProjectPage && (
             <div className="mx-4 mt-4 rounded-xl border border-dark-700 bg-dark-900 p-3">
