@@ -125,3 +125,6 @@ section.rounded-2xl:hover { border-color: rgb(var(--dk-600)); }
 html.light .gantt-delay { background: #fff1f2; color: #e11d48; }
 :root { --act-track: #6b3a14; }
 html.light { --act-track: #a7f3d0; }
+/* Manpower Sheet entry boxes: black with white numbers in both themes. */
+input.mp-entry, html.light input.mp-entry { color: #ffffff; caret-color: #ffffff; }
+input.mp-entry:disabled, html.light input.mp-entry:disabled { color: #94a3b8; }

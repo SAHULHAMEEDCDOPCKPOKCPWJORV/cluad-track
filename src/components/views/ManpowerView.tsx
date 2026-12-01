@@ -319,15 +319,15 @@ function GridInput({ kind, value, disabled, onCommit, label, r, c, className, pl
         const down = e.key === 'Enter' || e.key === 'ArrowDown';
         if (down || e.key === 'ArrowUp') { e.preventDefault(); if (commit()) focusCell(r + (down ? 1 : -1), c); }
       }}
-      className={clsx('block h-9 w-full bg-transparent px-2 text-[13px] text-white outline-none placeholder:text-slate-600',
-        'focus:bg-brand-blue/15 focus:ring-2 focus:ring-inset focus:ring-brand-blue disabled:cursor-not-allowed disabled:text-slate-500',
+      className={clsx('mp-entry block h-9 w-full bg-transparent px-2 text-[14px] font-semibold text-white outline-none placeholder:text-slate-500',
+        'focus:bg-black focus:ring-2 focus:ring-inset focus:ring-brand-blue disabled:cursor-not-allowed disabled:text-slate-400',
         kind === 'number' ? 'text-center font-mono' : 'text-left', bad && 'bg-rose-500/20 ring-2 ring-inset ring-rose-500', className)} />
   );
 }
 
 const cellB = 'border-b border-r border-slate-600/70';
-/** Cells you can type into are lighter than the locked ones. */
-const editBg = 'bg-[#1c2a45]';
+/** Cells you can type into: black boxes with white numbers. */
+const editBg = 'bg-black';
 
 /** One day of one activity: the date on top, the actual manpower typed in below. */
 function DayCell({ activityId, activityName, day, canEdit, today, queue, r, c }: { activityId: string; activityName: string; day: DayRow; canEdit: boolean; today: string; queue: (e: ManpowerEntry) => void; r: number; c: number }) {
@@ -358,13 +358,11 @@ function DayCell({ activityId, activityName, day, canEdit, today, queue, r, c }:
   }
   const future = day.date > today;
   const p = manpowerPct(day.planned, actual);
-  const b = bandOf(p);
   return (
-    <td data-date={day.date} className={clsx(cellB, 'min-w-[92px] p-0 align-top', off ? 'bg-rose-500/25' : !canEdit || future ? 'bg-[#141d2e]' : editBg)}>
+    <td data-date={day.date} className={clsx(cellB, 'min-w-[92px] p-0 align-top', off ? 'bg-black ring-1 ring-inset ring-rose-500/70' : !canEdit || future ? 'bg-[#141d2e]' : editBg)}>
       {head}
       <GridInput kind="number" r={r} c={c} label={`Actual manpower ${activityName} ${dmy(day.date)}`} value={actual} disabled={!canEdit || future}
         title={future ? 'Future date: actual manpower is entered on the day' : `${dmy(day.date)} · planned ${fmtCount(day.planned)}${p != null ? ` · ${fmtPct(p)}` : ''}`}
-        className={b === 'red' ? 'text-rose-300' : b === 'orange' ? 'text-amber-200' : undefined}
         onCommit={(val) => queue({ activityId, date: day.date, actual: val as number | null })} />
     </td>
   );
@@ -388,7 +386,7 @@ function ManpowerSheet({ views, canEdit, today, queue, onActivity, onOpen }: {
 
   return (
     <Card bodyClass="p-0" title="Manpower Sheet"
-      subtitle="Each activity shows only its own days, from its Actual Start Date to its Actual End Date in the Master Schedule. Type the actual manpower straight into the lighter-blue cells; it saves automatically.">
+      subtitle="Each activity shows only its own days, from its Actual Start Date to its Actual End Date in the Master Schedule. Type straight into the black boxes; it saves automatically.">
       <div className="max-h-[72vh] overflow-auto">
         <table className="border-separate border-spacing-0 text-sm">
           <thead>
@@ -423,13 +421,13 @@ function ManpowerSheet({ views, canEdit, today, queue, onActivity, onOpen }: {
                   <td className={clsx(lockedTd, rowBg)}>{v.range ? dmy(v.range.start) : '—'}</td>
                   <td className={clsx(lockedTd, rowBg)}>{v.range ? (v.range.open ? <span title={`No actual end date yet: days shown up to today (${dmy(v.range.end)})`}>In progress</span> : dmy(v.range.end)) : '—'}</td>
                   <td onClick={(e) => e.currentTarget.querySelector('input')?.focus()} className={clsx(cellB, canEdit ? editBg : 'bg-[#141d2e]', 'cursor-text p-0 align-middle')}>
-                    <GridInput kind="number" r={r} c={0} label={`Planned manpower ${a.activityName}`} value={v.plannedManpower} disabled={!canEdit} className="text-sky-200"
+                    <GridInput kind="number" r={r} c={0} label={`Planned manpower ${a.activityName}`} value={v.plannedManpower} disabled={!canEdit} 
                       onCommit={(val) => onActivity(a.activityId, { plannedManpower: val as number | null })} />
                   </td>
                   <td className={clsx(cellB, rowBg, 'text-center font-mono text-[13px] text-emerald-200')} title="Average of the daily actual entries">{fmtCount(actualPerDay(v))}</td>
                   <td className={clsx(cellB, rowBg, 'px-1 text-center')} title={v.plannedManpower ? `${fmtCount(actualPerDay(v))} ÷ ${v.plannedManpower} × 100` : undefined}><PctBadge p={pct} /></td>
                   <td onClick={(e) => e.currentTarget.querySelector('input')?.focus()} className={clsx(cellB, canEdit ? editBg : 'bg-[#141d2e]', 'cursor-text p-0 align-middle')}>
-                    <GridInput kind="text" r={r} c={1} list="mp-incharges" label={`Site incharge ${a.activityName}`} value={v.siteIncharge} disabled={!canEdit} className="text-violet-200" placeholder={canEdit ? 'Type name' : ''}
+                    <GridInput kind="text" r={r} c={1} list="mp-incharges" label={`Site incharge ${a.activityName}`} value={v.siteIncharge} disabled={!canEdit} placeholder={canEdit ? 'Type name' : ''}
                       onCommit={(val) => onActivity(a.activityId, { siteIncharge: val as string | null })} />
                   </td>
                   {days.length ? days.map((d, i) => <DayCell key={d.date} r={r} c={2 + i} activityId={a.activityId} activityName={a.activityName} day={d} canEdit={canEdit} today={today} queue={queue} />)
