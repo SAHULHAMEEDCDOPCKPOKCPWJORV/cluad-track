@@ -1,7 +1,7 @@
 'use client';
 // Manpower Management exports: Excel (every daily record + summaries) and PDF (project details + summaries).
 import { downloadBlob } from './excelImport';
-import { dmy, fmtPct, periodReport, totalsOf, type ActivityView, type CompanyHoliday, type Dashboard, type DayRow, type MPDaily } from './manpower';
+import { dayRecords, dmy, fmtCount, fmtPct, periodReport, totalsOf, type ActivityView, type CompanyHoliday, type Dashboard, type DayRow, type MPDaily } from './manpower';
 
 export interface ManpowerExportCtx {
   project: { name: string; location: string; capacityMw: number };
@@ -15,8 +15,8 @@ export interface ManpowerExportCtx {
 
 const fileBase = (x: ManpowerExportCtx) => `SWELECT_Manpower_${x.project.name.replace(/[^\w-]+/g, '_')}_${x.today}`;
 const dayType = (d: DayRow) => (d.kind === 'sunday' ? 'SUNDAY' : d.kind === 'holiday' ? `HOLIDAY: ${d.holidayName}` : 'Working day');
-const pctOf = (r: MPDaily | null) => (r && r.planned != null && r.planned > 0 && r.actual != null ? (r.actual / r.planned) * 100 : null);
-const allRecords = (x: ManpowerExportCtx) => x.views.flatMap((v) => v.days.filter((d) => d.record).map((d) => d.record!));
+const pctOf = (d: DayRow) => (d.planned != null && d.planned > 0 && d.record?.actual != null ? (d.record.actual / d.planned) * 100 : null);
+const allRecords = (x: ManpowerExportCtx) => x.views.flatMap((v) => dayRecords(v.days, v.activity.activityId));
 
 export async function exportManpowerExcel(x: ManpowerExportCtx) {
   const ExcelJS = (await import('exceljs')).default;
@@ -52,9 +52,9 @@ export async function exportManpowerExcel(x: ManpowerExportCtx) {
 
   // 2. Activities
   const a = wb.addWorksheet('Activity-wise');
-  head(a, [{ h: 'S.No', w: 7 }, { h: 'Activity', w: 48 }, { h: 'Actual Start Date', w: 14 }, { h: 'Actual End Date', w: 14 }, { h: 'Planned Manpower (man-days)', w: 14 }, { h: 'Actual Manpower (man-days)', w: 14 }, { h: 'Manpower %', w: 12 }, { h: 'Site Incharge', w: 22 }, { h: 'Days reported', w: 10 }, { h: 'Notes', w: 30 }]);
+  head(a, [{ h: 'S.No', w: 7 }, { h: 'Activity', w: 48 }, { h: 'Actual Start Date', w: 14 }, { h: 'Actual End Date', w: 14 }, { h: 'Planned Manpower (per day)', w: 13 }, { h: 'Actual Manpower (avg per day)', w: 13 }, { h: 'Manpower %', w: 12 }, { h: 'Site Incharge', w: 22 }, { h: 'Planned (man-days)', w: 12 }, { h: 'Actual (man-days)', w: 12 }, { h: 'Days reported', w: 10 }, { h: 'Notes', w: 30 }]);
   for (const v of x.views) {
-    const r = a.addRow([v.activity.sNo, v.activity.activityName, v.range ? dmy(v.range.start) : '—', v.range ? (v.range.open ? `${dmy(v.range.end)} (open)` : dmy(v.range.end)) : '—', v.totals.planned, v.totals.actual, v.totals.pct == null ? '—' : Math.round(v.totals.pct * 10) / 10, v.siteIncharge ?? '', v.totals.daysReported, v.flagged ? `${v.flagged} record(s) outside current dates – review` : !v.range ? 'Not started (no actual start date)' : '']);
+    const r = a.addRow([v.activity.sNo, v.activity.activityName, v.range ? dmy(v.range.start) : '—', v.range ? (v.range.open ? `${dmy(v.range.end)} (open)` : dmy(v.range.end)) : '—', v.plannedManpower ?? '—', v.totals.avgActual == null ? '—' : Math.round(v.totals.avgActual * 10) / 10, v.totals.pct == null ? '—' : Math.round(v.totals.pct * 10) / 10, v.siteIncharge ?? '', v.totals.planned, v.totals.actual, v.totals.daysReported, v.flagged ? `${v.flagged} record(s) outside current dates – review` : !v.range ? 'Not started (no actual start date)' : '']);
     if (v.totals.pct != null) r.getCell(7).font = { bold: true, color: { argb: v.totals.pct >= 100 ? 'FF059669' : v.totals.pct >= 75 ? 'FFD97706' : 'FFDC2626' } };
   }
 
@@ -63,8 +63,8 @@ export async function exportManpowerExcel(x: ManpowerExportCtx) {
   head(d, [{ h: 'Date', w: 12 }, { h: 'Day', w: 11 }, { h: 'Day Type', w: 30 }, { h: 'S.No', w: 7 }, { h: 'Activity', w: 44 }, { h: 'Planned Daily Manpower', w: 12 }, { h: 'Actual Daily Manpower', w: 12 }, { h: 'Manpower %', w: 11 }, { h: 'Site Incharge', w: 20 }, { h: 'Remarks', w: 30 }, { h: 'Off-day work', w: 10 }, { h: 'Last updated by', w: 24 }, { h: 'Flag', w: 26 }]);
   for (const v of x.views) for (const day of v.days) {
     const rec = day.record;
-    const p = pctOf(rec);
-    const r = d.addRow([dmy(day.date), day.weekday, dayType(day), v.activity.sNo, v.activity.activityName, rec?.planned ?? '', rec?.actual ?? '', p == null ? '' : Math.round(p * 10) / 10, rec?.siteIncharge ?? '', rec?.remarks ?? '', rec?.offDayWork ? 'Yes' : '', rec?.updatedBy ?? '', day.outOfRange ? 'Outside current actual dates' : '']);
+    const p = pctOf(day);
+    const r = d.addRow([dmy(day.date), day.weekday, dayType(day), v.activity.sNo, v.activity.activityName, day.planned ?? '', rec?.actual ?? '', p == null ? '' : Math.round(p * 10) / 10, rec?.siteIncharge ?? '', rec?.remarks ?? '', rec?.offDayWork ? 'Yes' : '', rec?.updatedBy ?? '', day.outOfRange ? 'Outside current actual dates' : '']);
     if (day.kind !== 'work') r.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: pink } };
   }
 
@@ -132,8 +132,8 @@ export async function exportManpowerPdf(x: ManpowerExportCtx) {
   let y = heading('Activity-wise manpower', lastY() + 12);
   autoTable(doc, {
     startY: y, theme: 'striped', styles: { fontSize: 8 }, headStyles: { fillColor: navy },
-    head: [['S.No', 'Activity', 'Actual Start', 'Actual End', 'Planned', 'Actual', 'Manpower %', 'Site Incharge']],
-    body: x.views.map((v) => [v.activity.sNo, clean(v.activity.activityName), v.range ? dmy(v.range.start) : '-', v.range ? dmy(v.range.end) + (v.range.open ? ' (open)' : '') : '-', v.totals.planned, v.totals.actual, fmtPct(v.totals.pct), clean(v.siteIncharge ?? '')]),
+    head: [['S.No', 'Activity', 'Actual Start', 'Actual End', 'Planned / day', 'Actual / day', 'Manpower %', 'Site Incharge']],
+    body: x.views.map((v) => [v.activity.sNo, clean(v.activity.activityName), v.range ? dmy(v.range.start) : '-', v.range ? dmy(v.range.end) + (v.range.open ? ' (open)' : '') : '-', fmtCount(v.plannedManpower), fmtCount(v.totals.avgActual), fmtPct(v.totals.pct), clean(v.siteIncharge ?? '')]),
     didParseCell: (c) => { if (c.section === 'body' && c.column.index === 6) { const col = colourPct(c.cell, x.views[c.row.index].totals.pct); if (col) { c.cell.styles.textColor = col as [number, number, number]; c.cell.styles.fontStyle = 'bold'; } } },
   });
   const recs = allRecords(x);
@@ -150,11 +150,11 @@ export async function exportManpowerPdf(x: ManpowerExportCtx) {
   // Daily records that have numbers (planned or actual), with Sunday / holiday labels.
   doc.addPage(); banner();
   y = heading('Daily manpower records', 28);
-  const daily = x.views.flatMap((v) => v.days.filter((d) => d.record && (d.record.planned != null || d.record.actual != null)).map((d) => ({ v, d })));
+  const daily = x.views.flatMap((v) => v.days.filter((d) => d.record?.actual != null || d.record?.planned != null).map((d) => ({ v, d })));
   autoTable(doc, {
     startY: y, theme: 'grid', styles: { fontSize: 7.5 }, headStyles: { fillColor: navy },
     head: [['Date', 'Day', 'Type', 'S.No', 'Activity', 'Planned', 'Actual', '%', 'Site Incharge', 'Remarks']],
-    body: daily.length ? daily.map(({ v, d }) => [dmy(d.date), d.weekday, clean(dayType(d)), v.activity.sNo, clean(v.activity.activityName), d.record!.planned ?? '', d.record!.actual ?? '', fmtPct(pctOf(d.record)), clean(d.record!.siteIncharge ?? ''), clean(d.record!.remarks ?? '')]) : [['No daily manpower recorded yet', '', '', '', '', '', '', '', '', '']],
+    body: daily.length ? daily.map(({ v, d }) => [dmy(d.date), d.weekday, clean(dayType(d)), v.activity.sNo, clean(v.activity.activityName), d.planned ?? '', d.record!.actual ?? '', fmtPct(pctOf(d)), clean(d.record!.siteIncharge ?? ''), clean(d.record!.remarks ?? '')]) : [['No daily manpower recorded yet', '', '', '', '', '', '', '', '', '']],
     didParseCell: (c) => { if (c.section === 'body' && daily[c.row.index] && daily[c.row.index].d.kind !== 'work') c.cell.styles.fillColor = [253, 226, 231]; },
   });
   const pages = doc.getNumberOfPages();

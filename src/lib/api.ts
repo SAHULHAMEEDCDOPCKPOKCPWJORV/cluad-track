@@ -83,6 +83,7 @@ export const api = {
   manpower: (id: string) => req<ManpowerData>(`/api/projects/${encodeURIComponent(id)}/manpower`),
   saveManpower: (id: string, entries: ManpowerEntry[]) => req<{ saved: MPDaily[] }>(`/api/projects/${encodeURIComponent(id)}/manpower`, { method: 'PUT', json: { entries } }),
   setActivityIncharge: (id: string, activityId: string, siteIncharge: string | null) => req<{ ok: boolean }>(`/api/projects/${encodeURIComponent(id)}/manpower/settings`, { method: 'PUT', json: { activityId, siteIncharge } }),
+  setActivityManpower: (id: string, activityId: string, patch: { siteIncharge?: string | null; plannedManpower?: number | null }) => req<{ ok: boolean }>(`/api/projects/${encodeURIComponent(id)}/manpower/settings`, { method: 'PUT', json: { activityId, ...patch } }),
   addSiteIncharge: (id: string, name: string, phone?: string) => req<{ ok: boolean }>(`/api/projects/${encodeURIComponent(id)}/manpower/incharges`, { method: 'POST', json: { name, phone } }),
   removeSiteIncharge: (id: string, name: string) => req<{ ok: boolean }>(`/api/projects/${encodeURIComponent(id)}/manpower/incharges?name=${encodeURIComponent(name)}`, { method: 'DELETE' }),
   companyHolidays: () => req<{ holidays: CompanyHoliday[] }>('/api/company-holidays'),

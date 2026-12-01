@@ -52,10 +52,10 @@ class DbManpower implements ManpowerStore {
   }
   async listSettings(projectId: string) {
     const rows = this.ok(await this.db.from('swelect_manpower_activity').select('*').eq('project_id', projectId)) as Record<string, unknown>[];
-    return rows.map((r) => ({ activityId: String(r.activity_id), siteIncharge: (r.site_incharge as string) ?? null, activityName: (r.activity_name as string) ?? null, sNo: r.s_no == null ? null : Number(r.s_no), updatedBy: (r.updated_by as string) ?? null, updatedAt: (r.updated_at as string) ?? null }));
+    return rows.map((r) => ({ activityId: String(r.activity_id), siteIncharge: (r.site_incharge as string) ?? null, plannedManpower: r.planned_manpower == null ? null : Number(r.planned_manpower), activityName: (r.activity_name as string) ?? null, sNo: r.s_no == null ? null : Number(r.s_no), updatedBy: (r.updated_by as string) ?? null, updatedAt: (r.updated_at as string) ?? null }));
   }
   async upsertSetting(projectId: string, s: MPActivitySetting, by: string) {
-    this.ok(await this.db.from('swelect_manpower_activity').upsert({ project_id: projectId, activity_id: s.activityId, site_incharge: s.siteIncharge, activity_name: nn(s.activityName), s_no: nn(s.sNo), updated_by: by, updated_at: new Date().toISOString() }, { onConflict: 'project_id,activity_id' }));
+    this.ok(await this.db.from('swelect_manpower_activity').upsert({ project_id: projectId, activity_id: s.activityId, site_incharge: s.siteIncharge, planned_manpower: s.plannedManpower ?? null, activity_name: nn(s.activityName), s_no: nn(s.sNo), updated_by: by, updated_at: new Date().toISOString() }, { onConflict: 'project_id,activity_id' }));
   }
   async listIncharges(projectId: string) {
     const rows = this.ok(await this.db.from('swelect_site_incharges').select('*').eq('project_id', projectId).order('name')) as Record<string, unknown>[];

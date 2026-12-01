@@ -123,6 +123,11 @@ check('assign a site incharge to an activity', (await site.call('PUT', `/api/pro
 g = await site.call('GET', `/api/projects/${P}/manpower`);
 check('assignment saved', g.data.settings.find((s) => s.activityId === A)?.siteIncharge === 'Kumar' && g.data.incharges.some((i) => i.name === 'Kumar'));
 check('cannot assign incharge to a non-civil activity', (await site.call('PUT', `/api/projects/${P}/manpower/settings`, { activityId: nonCiv.activityId, siteIncharge: 'Kumar' })).status === 400);
+check('set planned manpower per day for an activity', (await site.call('PUT', `/api/projects/${P}/manpower/settings`, { activityId: A, plannedManpower: 6 })).status === 200);
+g = await site.call('GET', `/api/projects/${P}/manpower`);
+check('planned manpower saved and incharge kept', g.data.settings.find((s) => s.activityId === A)?.plannedManpower === 6 && g.data.settings.find((s) => s.activityId === A)?.siteIncharge === 'Kumar');
+check('planned manpower rejects decimals / negatives', (await site.call('PUT', `/api/projects/${P}/manpower/settings`, { activityId: A, plannedManpower: -2 })).status === 400 && (await site.call('PUT', `/api/projects/${P}/manpower/settings`, { activityId: A, plannedManpower: 2.5 })).status === 400);
+check('planned manpower can be cleared', (await site.call('PUT', `/api/projects/${P}/manpower/settings`, { activityId: A, plannedManpower: null })).status === 200);
 
 // ── audit trail ──
 const au = await admin.call('GET', `/api/audit?projectId=${P}`);

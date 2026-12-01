@@ -120,3 +120,40 @@ test('input counts: whole numbers 0..10000 or blank', () => {
   assert.equal(cleanCount(0), 0);
   for (const bad of ['-1', '2.5', 'abc', 10001, Infinity]) assert.equal(cleanCount(bad), 'invalid', String(bad));
 });
+
+test('activity planned manpower fills open days; a day\'s own planned value wins; Sundays stay closed', () => {
+  // 01-12-2026 (Tue) .. 07-12-2026 (Mon); Sunday 06-12 closed; 03-12 has its own planned 8.
+  const views = activityViews([act('A1', 'CIVIL', '2026-12-01', '2026-12-07')],
+    [rec('A1', '2026-12-01', null, 3), rec('A1', '2026-12-02', null, 4), rec('A1', '2026-12-03', 8, 6)],
+    [{ activityId: 'A1', siteIncharge: 'Ramesh', plannedManpower: 4 }], [], '2026-12-07');
+  const v = views[0];
+  assert.equal(v.plannedManpower, 4);
+  const byDate = new Map(v.days.map((d) => [d.date, d]));
+  assert.equal(byDate.get('2026-12-01')!.planned, 4);
+  assert.equal(byDate.get('2026-12-01')!.plannedFromActivity, true);
+  assert.equal(byDate.get('2026-12-03')!.planned, 8);
+  assert.equal(byDate.get('2026-12-06')!.planned, null); // Sunday, not opened
+  // Planned man-days: 6 working days × 4, but 03-12 is 8 → 5×4 + 8 = 28. Actual 13.
+  assert.equal(v.totals.planned, 28);
+  assert.equal(v.totals.actual, 13);
+  // % over reported days only: 13 / (4 + 4 + 8) = 81.25
+  assert.equal(Math.round(v.totals.pct! * 100) / 100, 81.25);
+  assert.equal(Math.round(v.totals.avgActual! * 100) / 100, 4.33);
+});
+
+test('the screenshot example: planned 4 per day, actual 3 per day → 75%', () => {
+  const v = activityViews([act('A2', 'CIVIL', '2026-09-07', '2026-09-09')], [rec('A2', '2026-09-08', null, 3), rec('A2', '2026-09-09', null, 3)],
+    [{ activityId: 'A2', siteIncharge: null, plannedManpower: 4 }], [], '2026-09-30')[0];
+  assert.equal(v.totals.avgActual, 3);
+  assert.equal(v.totals.pct, 75);
+  assert.equal(bandOf(v.totals.pct), 'orange');
+});
+
+test('a Sunday opened as a work day uses the activity planned manpower', () => {
+  const v = activityViews([act('A1', 'CIVIL', '2026-12-05', '2026-12-07')], [rec('A1', '2026-12-06', null, 5, { offDayWork: true })],
+    [{ activityId: 'A1', siteIncharge: null, plannedManpower: 5 }], [], '2026-12-07')[0];
+  const sun = v.days.find((d) => d.date === '2026-12-06')!;
+  assert.equal(sun.open, true);
+  assert.equal(sun.planned, 5);
+  assert.equal(v.totals.pct, 100);
+});

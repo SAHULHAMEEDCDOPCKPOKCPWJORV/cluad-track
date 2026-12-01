@@ -24,6 +24,8 @@ export interface MPDaily {
 export interface MPActivitySetting {
   activityId: string;
   siteIncharge: string | null;
+  /** Planned daily manpower (people per working day). A day's own planned value overrides it. */
+  plannedManpower?: number | null;
   activityName?: string | null;
   sNo?: number | null;
   updatedBy?: string | null;
@@ -87,6 +89,12 @@ export interface DayRow {
   kind: DayKind;
   holidayName: string | null;
   record: MPDaily | null;
+  /** Planned manpower for the day: the day's own value, else the activity's planned daily manpower (open days only). */
+  planned: number | null;
+  /** True when `planned` comes from the activity's planned daily manpower. */
+  plannedFromActivity: boolean;
+  /** Open for entry: a working day, or a Sunday / holiday marked as a work day. */
+  open: boolean;
   /** The date is no longer inside the activity's actual dates (the schedule changed): kept for review. */
   outOfRange: boolean;
   /** Entry allowed without the off-day switch (ordinary working day). */
@@ -109,8 +117,13 @@ export function dayKind(date: string, holidays: Map<string, string>): { kind: Da
  * One row per calendar day of the activity (Sundays and holidays included, never skipped), plus any saved
  * records that now fall outside the activity's dates (flagged, never deleted).
  */
-export function buildDays(a: Pick<Activity, 'actualStartDate' | 'actualEndDate'>, records: MPDaily[], holidays: Map<string, string>, today: string): DayRow[] {
+export function buildDays(a: Pick<Activity, 'actualStartDate' | 'actualEndDate'>, records: MPDaily[], holidays: Map<string, string>, today: string, defaultPlanned: number | null = null): DayRow[] {
   const byDate = new Map(records.map((r) => [r.date, r]));
+  const plan = (rec: MPDaily | null, open: boolean, inRange: boolean) => {
+    if (rec?.planned != null) return { planned: rec.planned, plannedFromActivity: false };
+    if (inRange && open && defaultPlanned != null) return { planned: defaultPlanned, plannedFromActivity: true };
+    return { planned: null, plannedFromActivity: false };
+  };
   const out: DayRow[] = [];
   const range = activityRange(a, today);
   const seen = new Set<string>();
@@ -118,14 +131,17 @@ export function buildDays(a: Pick<Activity, 'actualStartDate' | 'actualEndDate'>
     let guard = 0;
     for (let d = range.start; d <= range.end && guard < 1000; d = addDays(d, 1), guard++) {
       const k = dayKind(d, holidays);
-      out.push({ date: d, weekday: weekdayOf(d), ...k, record: byDate.get(d) ?? null, outOfRange: false, normalEntry: k.kind === 'work', isFuture: d > today });
+      const rec = byDate.get(d) ?? null;
+      const open = k.kind === 'work' || !!rec?.offDayWork;
+      out.push({ date: d, weekday: weekdayOf(d), ...k, record: rec, ...plan(rec, open, true), open, outOfRange: false, normalEntry: k.kind === 'work', isFuture: d > today });
       seen.add(d);
     }
   }
   for (const r of records) {
     if (seen.has(r.date)) continue;
     const k = dayKind(r.date, holidays);
-    out.push({ date: r.date, weekday: weekdayOf(r.date), ...k, record: r, outOfRange: true, normalEntry: false, isFuture: r.date > today });
+    const open = k.kind === 'work' || r.offDayWork;
+    out.push({ date: r.date, weekday: weekdayOf(r.date), ...k, record: r, ...plan(r, open, false), open, outOfRange: true, normalEntry: false, isFuture: r.date > today });
   }
   return out.sort((x, y) => x.date.localeCompare(y.date));
 }
@@ -159,6 +175,8 @@ export interface Totals {
   pct: number | null;
   daysPlanned: number;
   daysReported: number;
+  /** Average actual manpower per reported day (null when nothing is reported). */
+  avgActual: number | null;
 }
 export function totalsOf(records: Pick<MPDaily, 'planned' | 'actual'>[]): Totals {
   let planned = 0, actual = 0, pP = 0, pA = 0, daysPlanned = 0, daysReported = 0;
@@ -167,14 +185,33 @@ export function totalsOf(records: Pick<MPDaily, 'planned' | 'actual'>[]): Totals
     if (r.actual != null) { actual += r.actual; daysReported++; }
     if (r.planned != null && r.planned > 0 && r.actual != null) { pP += r.planned; pA += r.actual; }
   }
-  return { planned, actual, pct: pP > 0 ? (pA / pP) * 100 : null, daysPlanned, daysReported };
+  return { planned, actual, pct: pP > 0 ? (pA / pP) * 100 : null, daysPlanned, daysReported, avgActual: daysReported ? actual / daysReported : null };
 }
+
+/**
+ * The day records used for every total: each day with numbers, its planned value being the day's own figure
+ * or else the activity's planned daily manpower.
+ */
+export function dayRecords(days: DayRow[], activityId: string): MPDaily[] {
+  const out: MPDaily[] = [];
+  for (const d of days) {
+    if (d.planned == null && !d.record) continue;
+    const r = d.record;
+    out.push({ activityId, date: d.date, planned: d.planned, actual: r?.actual ?? null, siteIncharge: r?.siteIncharge ?? null, remarks: r?.remarks ?? null, offDayWork: !!r?.offDayWork, activityName: r?.activityName ?? null });
+  }
+  return out;
+}
+
+/** Whole numbers as they are, others to one decimal: 5 → "5", 4.5 → "4.5", null → "—". */
+export const fmtCount = (n: number | null | undefined) => (n == null ? '—' : Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 export interface ActivityView {
   activity: Activity;
   days: DayRow[];
   totals: Totals;
   siteIncharge: string | null;
+  /** Planned daily manpower set for the activity. */
+  plannedManpower: number | null;
   range: { start: string; end: string; open: boolean } | null;
   /** Saved records outside the current actual dates (schedule changed). */
   flagged: number;
@@ -187,13 +224,15 @@ export function activityViews(acts: Activity[], daily: MPDaily[], settings: MPAc
   for (const r of daily) (recs.get(r.activityId) ?? recs.set(r.activityId, []).get(r.activityId)!).push(r);
   const set = new Map(settings.map((s) => [s.activityId, s]));
   return manpowerActivities(acts).map((a) => {
-    const days = buildDays(a, recs.get(a.activityId) ?? [], hmap, today);
+    const plannedManpower = set.get(a.activityId)?.plannedManpower ?? null;
+    const days = buildDays(a, recs.get(a.activityId) ?? [], hmap, today, plannedManpower);
     const range = activityRange(a, today);
     return {
       activity: a,
       days,
-      totals: totalsOf(days.filter((d) => d.record).map((d) => d.record!)),
+      totals: totalsOf(dayRecords(days, a.activityId)),
       siteIncharge: set.get(a.activityId)?.siteIncharge ?? null,
+      plannedManpower,
       range,
       flagged: days.filter((d) => d.outOfRange).length,
       active: !!range && range.start <= today && today <= range.end && Number(a.progressPercent) < 100,
@@ -216,7 +255,7 @@ export interface Dashboard {
   siteIncharges: number;
 }
 export function dashboardOf(views: ActivityView[], incharges: SiteIncharge[]): Dashboard {
-  const all = views.flatMap((v) => v.days.filter((d) => d.record).map((d) => d.record!));
+  const all = views.flatMap((v) => dayRecords(v.days, v.activity.activityId));
   const t = totalsOf(all);
   const names = new Set<string>();
   for (const v of views) {
