@@ -92,7 +92,7 @@ export default function ReportView() {
               <Fragment key={s}>
                 <div className="flex items-center font-semibold" style={{ color: SEV_COLORS[s] }}>{s}</div>
                 {row.map((n, i) => (
-                  <div key={`${s}${i}`} className="flex h-12 items-center justify-center rounded-md text-base font-bold text-white" style={{ background: n ? `${SEV_COLORS[s]}${Math.round(30 + (n / maxCell) * 190).toString(16).padStart(2, '0')}` : 'rgb(var(--dk-800))' }}>{n || ''}</div>
+                  <div key={`${s}${i}`} className="flex h-12 items-center justify-center rounded-md text-base font-bold text-white" style={{ background: n ? `${SEV_COLORS[s]}${Math.round(30 + (n / maxCell) * 190).toString(16).padStart(2, '0')}` : 'rgb(var(--dk-800))', ...(n / maxCell > 0.5 ? { color: '#0b1220' } : {}) }}>{n || ''}</div>
                 ))}
               </Fragment>
             ))}

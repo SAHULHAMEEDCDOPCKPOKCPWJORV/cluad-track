@@ -139,6 +139,8 @@ export function bandOf(p: number | null): Band | null {
   return p >= 100 ? 'green' : p >= 75 ? 'orange' : 'red';
 }
 export const BAND_HEX: Record<Band, string> = { green: '#10b981', orange: '#f59e0b', red: '#ef4444' };
+/** Deeper shades for badges with white text (readable in both themes). */
+export const BAND_BADGE: Record<Band, string> = { green: '#047857', orange: '#b45309', red: '#b91c1c' };
 export const fmtPct = (p: number | null) => (p == null ? '—' : `${p.toFixed(1)}%`);
 /** Whole numbers as they are, others to one decimal: 5 → "5", 4.5 → "4.5", null → "—". */
 export const fmtCount = (n: number | null | undefined) => (n == null ? '—' : Number.isInteger(n) ? String(n) : n.toFixed(1));

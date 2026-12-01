@@ -106,10 +106,13 @@ export default function CalendarView() {
                     const hol = cal.holidayName(d);
                     const sun = cal.isSunday(d);
                     const l = load.get(d) ?? 0;
-                    const bg = hol ? `${C.amber}cc` : l ? `rgba(6,182,212,${0.12 + (l / maxLoad) * 0.7})` : 'rgb(var(--dk-800))';
+                    const alpha = 0.12 + (l / maxLoad) * 0.7;
+                    const bg = hol ? `${C.amber}cc` : l ? `rgba(6,182,212,${alpha})` : 'rgb(var(--dk-800))';
+                    // Busy days have a strong cyan fill: dark numbers on it (from 40% fill in Light mode, 65% in Dark mode).
+                    const heavy = !hol && l > 0 ? (alpha > 0.65 ? 'cal-heavy cal-xheavy' : alpha > 0.4 ? 'cal-heavy' : '') : '';
                     return (
                       <div key={d} title={`${fmt(d)}${hol ? ` · ${hol}` : sun ? ' · Sunday (working day)' : ''}${l ? ` · ${l} activities` : ''}`}
-                        className={`flex h-6 items-center justify-center rounded ${d === today ? 'ring-1 ring-solar-gold' : ''} ${hol ? 'font-bold !text-slate-950' : sun ? 'text-emerald-300' : 'text-slate-200'}`} style={{ background: bg }}>
+                        className={`flex h-6 items-center justify-center rounded ${heavy} ${d === today ? 'ring-1 ring-solar-gold' : ''} ${hol ? 'font-bold !text-slate-950' : sun ? 'text-emerald-300' : 'text-slate-200'}`} style={{ background: bg }}>
                         {Number(d.slice(8))}
                       </div>
                     );
