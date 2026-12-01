@@ -228,10 +228,9 @@ export async function updateActivities(
         a.plannedDuration = a.isMilestone ? 0 : cal.countWorking(a.plannedStartDate, a.plannedEndDate);
       }
       // Progress ↔ actual dates
-      if ('progressPercent' in p && a.progressPercent < 100 && !('actualEndDate' in p)) a.actualEndDate = null;
+      // Progress % is only what the user enters: an Actual End Date never changes it, and changing the
+      // progress never clears an Actual End Date that was entered.
       if (a.progressPercent > 0 && !a.actualStartDate) a.actualStartDate = a.plannedStartDate <= today ? a.plannedStartDate : today;
-      // An Excel import may carry a forecast actual finish for unfinished work; a manual finish date means done.
-      if (a.actualEndDate && a.progressPercent < 100 && !(action === 'import' && 'progressPercent' in p)) a.progressPercent = 100;
       if (a.progressPercent >= 100 && !a.actualEndDate) a.actualEndDate = today;
       if (a.actualEndDate && !a.actualStartDate) a.actualStartDate = a.plannedStartDate <= a.actualEndDate ? a.plannedStartDate : a.actualEndDate;
       if (a.actualStartDate && a.actualEndDate && a.actualEndDate < a.actualStartDate) throw new HttpError(400, `${aid}: actual finish is before actual start`);

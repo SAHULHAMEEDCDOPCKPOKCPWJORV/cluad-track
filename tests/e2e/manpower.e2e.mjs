@@ -99,6 +99,17 @@ check('...unless authorised as off-day work', (await site.call('PUT', `/api/proj
 check('non-admin cannot approve holidays (403)', (await site.call('PATCH', '/api/company-holidays', { date: hDate, status: 'rejected' })).status === 403);
 
 // ── Master Schedule sync ──
+// ── Master Schedule: an Actual End Date does not change the progress % ──
+{
+  const X = civ[3].activityId;
+  let rx = await admin.call('PUT', `/api/projects/${P}/activities`, { activities: [{ activityId: X, actualStartDate: add(today, -4), progressPercent: 30 }] });
+  rx = await admin.call('PUT', `/api/projects/${P}/activities`, { activities: [{ activityId: X, actualEndDate: add(today, 4) }] });
+  let ax = (rx.data.activities ?? []).find((x) => x.activityId === X);
+  check('entering an Actual End Date keeps progress at 30% (not 100%)', rx.status === 200 && ax?.progressPercent === 30 && ax?.actualEndDate === add(today, 4), JSON.stringify(ax && { p: ax.progressPercent, e: ax.actualEndDate }));
+  rx = await admin.call('PUT', `/api/projects/${P}/activities`, { activities: [{ activityId: X, progressPercent: 55 }] });
+  ax = (rx.data.activities ?? []).find((x) => x.activityId === X);
+  check('changing progress keeps the Actual End Date', rx.status === 200 && ax?.progressPercent === 55 && ax?.actualEndDate === add(today, 4));
+}
 r = await admin.call('PUT', `/api/projects/${P}/activities`, { activities: [{ activityId: A, activityName: `Renamed civil work ${RUN}` }] });
 g = await site.call('GET', `/api/projects/${P}/manpower`);
 check('activity rename in Master Schedule shows in manpower', g.data.activities.find((a) => a.activityId === A)?.activityName === `Renamed civil work ${RUN}`);
