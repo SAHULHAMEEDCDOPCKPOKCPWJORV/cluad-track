@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Activity, AuditLog, Project, SessionUser } from '@/lib/types';
-import { WorkCalendar, isValidIso, todayIso } from '@/lib/calendar';
-import { CUSTOM_SECTION } from '@/lib/master';
+import { WorkCalendar, addDays, diffDays, isValidIso, todayIso } from '@/lib/calendar';
+import { CUSTOM_SECTION, PO_SECTION, PO_SPAN_DAYS, templateActivities } from '@/lib/master';
 import { activityKey, analyzeProject, computeWeights, forwardSchedule, generateFromMaster, withDerivedFields } from '@/lib/schedule';
 import { getStore, HttpError } from './store';
 import { audit } from './auth';
@@ -44,23 +44,24 @@ export function sanitizeProjectInput(b: Record<string, unknown>, prev?: Project)
 }
 
 /**
- * Stretch or compress planned durations so the whole schedule finishes in about `targetWd` working days
- * from `start`, keeping the activity logic. Actual dates and progress are not touched.
+ * Stretch or compress the plan so it finishes in about `targetWd` working days from `start`, keeping its shape:
+ * every planned start and finish moves in proportion, and durations scale by the same factor.
+ * Actual dates and progress are not touched.
  */
 export function fitSchedule(acts: Activity[], cal: WorkCalendar, start: string, targetWd: number): Activity[] {
-  const base = acts.map((a) => ({ ...a, plannedDuration: a.isMilestone ? 0 : Math.max(1, a.plannedDuration) }));
-  const span = (l: Activity[]) => cal.countWorking(start, l.map((a) => a.plannedEndDate).sort().pop()!);
-  let best = forwardSchedule(base, cal, start);
-  let factor = targetWd / Math.max(1, span(best));
-  for (let i = 0; i < 8; i++) {
-    const trial = forwardSchedule(base.map((a) => ({ ...a, plannedDuration: a.isMilestone ? 0 : Math.max(1, Math.round(a.plannedDuration * factor)) })), cal, start);
-    const got = span(trial);
-    if (Math.abs(got - targetWd) < Math.abs(span(best) - targetWd)) best = trial;
-    if (got === targetWd) break;
-    factor *= targetWd / Math.max(1, got);
-  }
-  const w = computeWeights(best);
-  return best.map((a, i) => ({ ...a, weightage: w[i] }));
+  if (!acts.length) return acts;
+  const s0 = acts.map((a) => a.plannedStartDate).sort()[0];
+  const e0 = acts.map((a) => a.plannedEndDate).sort().pop()!;
+  const cur = Math.max(1, diffDays(s0, e0));
+  const want = Math.max(1, diffDays(start, cal.finishFrom(start, Math.max(1, targetWd))));
+  const f = want / cur;
+  const out = acts.map((a) => {
+    const ps = cal.nextWorking(addDays(start, Math.round(diffDays(s0, a.plannedStartDate) * f)));
+    const pe = a.isMilestone ? ps : (() => { const e = addDays(start, Math.round(diffDays(s0, a.plannedEndDate) * f)); return e < ps ? ps : e; })();
+    return { ...a, plannedStartDate: ps, plannedEndDate: pe, plannedDuration: a.isMilestone ? 0 : Math.max(1, Math.round(a.plannedDuration * f)) };
+  });
+  const w = computeWeights(out);
+  return out.map((a, i) => ({ ...a, weightage: w[i] }));
 }
 
 const targetOf = (input: Record<string, unknown>) => {
@@ -92,14 +93,80 @@ export async function createProject(u: SessionUser, input: Record<string, unknow
   const store = getStore();
   const p = sanitizeProjectInput(input);
   const cal = await calendar();
-  let acts = generateFromMaster(p.id, p.plannedStartDate, cal, u.email);
+  const includePo = input.includePo === true || input.includePo === 'true';
+  let acts = generateFromMaster(p.id, p.plannedStartDate, cal, u.email, includePo);
   const target = targetOf(input);
   if (target) acts = fitSchedule(acts, cal, p.plannedStartDate, target).map((a) => ({ ...a, baselineStartDate: a.plannedStartDate, baselineEndDate: a.plannedEndDate }));
   p.plannedEndDate = acts.map((a) => a.plannedEndDate).sort().pop()!;
   await store.saveProject(p);
   await store.upsertActivities(acts);
-  await store.addAudit([audit(u, { action: 'PROJECT_CREATED', projectId: p.id, projectName: p.name, newValue: `${p.capacityMw} MW, ${acts.length} activities, ${p.plannedStartDate} → ${p.plannedEndDate}` })]);
+  await store.addAudit([audit(u, { action: 'PROJECT_CREATED', projectId: p.id, projectName: p.name, newValue: `${p.capacityMw} MW, ${acts.length} activities${includePo ? ' (PO section on)' : ''}, ${p.plannedStartDate} → ${p.plannedEndDate}` })]);
   return { project: p, activities: acts };
+}
+
+/** Does the project have the PO section? */
+export const hasPoSection = (acts: Pick<Activity, 'section'>[]) => acts.some((a) => a.section === PO_SECTION);
+
+/**
+ * Switch the PO section on or off for an existing project.
+ *  - On: the 5 PO activities become S.No 1-5 (every other S.No moves down by 5) and are planned to finish just
+ *    before the current schedule starts, so no existing date moves. The project start moves earlier to match.
+ *  - Off: the PO activities are removed and S.No closes up. Refused while any PO activity has progress or actual dates.
+ * Weightages: the existing weights are scaled so that, with the PO weights, the total stays 100.
+ */
+export async function setPoSection(u: SessionUser, projectId: string, enabled: boolean) {
+  if (!hasFullAccess(u)) throw new HttpError(403, 'Only Planning (PLAN) or Commissioning (COMM) can change the project sections');
+  const store = getStore();
+  const project = await store.getProject(projectId);
+  if (!project) throw new HttpError(404, 'Project not found');
+  const cal = await calendar();
+  const acts = (await store.listActivities(projectId)).sort((a, b) => a.sNo - b.sNo);
+  const has = hasPoSection(acts);
+  if (has === enabled) return { project, activities: acts, changed: false };
+  let list: Activity[];
+  let next: Project = project;
+  let deleteKeys: string[] = [];
+  if (enabled) {
+    const first = acts.length ? acts.map((a) => a.plannedStartDate).sort()[0] : project.plannedStartDate;
+    const poStart = addDays(first, -PO_SPAN_DAYS);
+    const po = templateActivities(true).filter((m) => m.optional);
+    const taken = new Set(acts.map((a) => a.activityId));
+    const poActs: Activity[] = po.map((m, i) => {
+      const ps = cal.nextWorking(addDays(poStart, m.startDay));
+      const pe = m.isMilestone ? ps : addDays(poStart, m.finishDay) < ps ? ps : addDays(poStart, m.finishDay);
+      const id = taken.has(m.activityId) ? `${m.activityId}-${i + 1}` : m.activityId;
+      return {
+        id: activityKey(projectId, id), projectId, sNo: i + 1, activityId: id, activityName: m.name, section: m.section, department: m.department,
+        plannedDuration: m.duration, plannedStartDate: ps, plannedEndDate: pe, baselineStartDate: ps, baselineEndDate: pe,
+        actualDuration: null, actualStartDate: null, actualEndDate: null, progressPercent: 0, weightage: 0, isMilestone: m.isMilestone,
+        delayDays: 0, delayLabel: '0', status: 'Not Started', remarks: '', incharge: '', delayReason: '', updatedBy: u.email,
+      };
+    });
+    // PO weight = its share of planned working days; existing weights keep their proportions in the rest.
+    const durOf = (l: Activity[]) => l.reduce((x, a) => x + (a.isMilestone ? 0 : Math.max(0, a.plannedDuration)), 0);
+    const poShare = (durOf(poActs) / Math.max(1, durOf(poActs) + durOf(acts))) * 100;
+    const curSum = acts.reduce((x, a) => x + Math.max(0, Number(a.weightage) || 0), 0);
+    const poW = computeWeights(poActs).map((w) => (w * poShare) / 100);
+    const shifted = acts.map((a) => ({ ...a, sNo: a.sNo + po.length, weightage: curSum > 0 ? (Math.max(0, Number(a.weightage) || 0) / curSum) * (100 - poShare) : a.weightage, updatedBy: u.email }));
+    list = [...poActs.map((a, i) => ({ ...a, weightage: poW[i] })), ...shifted];
+    next = { ...project, plannedStartDate: poActs.map((a) => a.plannedStartDate).sort()[0] < project.plannedStartDate ? poActs.map((a) => a.plannedStartDate).sort()[0] : project.plannedStartDate };
+  } else {
+    const po = acts.filter((a) => a.section === PO_SECTION);
+    const used = po.filter((a) => Number(a.progressPercent) > 0 || a.actualStartDate || a.actualEndDate);
+    if (used.length) throw new HttpError(409, `The PO section has progress or actual dates (${used.map((a) => a.activityId).join(', ')}). Clear them first.`);
+    const rest = acts.filter((a) => a.section !== PO_SECTION);
+    const restSum = rest.reduce((x, a) => x + Math.max(0, Number(a.weightage) || 0), 0);
+    list = rest.map((a, i) => ({ ...a, sNo: i + 1, weightage: restSum > 0 ? (Math.max(0, Number(a.weightage) || 0) / restSum) * 100 : a.weightage, updatedBy: u.email }));
+    deleteKeys = po.map((a) => a.id);
+    const first = list.length ? list.map((a) => a.plannedStartDate).sort()[0] : project.plannedStartDate;
+    next = { ...project, plannedStartDate: first > project.plannedStartDate ? first : project.plannedStartDate };
+  }
+  list = withDerivedFields(list, analyzeProject(list, cal, todayIso()));
+  if (deleteKeys.length) await store.deleteActivities(deleteKeys);
+  await store.upsertActivities(list);
+  if (JSON.stringify(next) !== JSON.stringify(project)) await store.saveProject(next);
+  await store.addAudit([audit(u, { action: enabled ? 'PO_SECTION_ADDED' : 'PO_SECTION_REMOVED', projectId, projectName: project.name, newValue: enabled ? `PO section added as section 1 (${list.filter((a) => a.section === PO_SECTION).length} activities); S.No renumbered` : 'PO section removed; S.No renumbered' })]);
+  return { project: next, activities: list.sort((a, b) => a.sNo - b.sNo), changed: true };
 }
 
 const EDITABLE = [

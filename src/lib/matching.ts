@@ -1,4 +1,4 @@
-// Parallel matching of imported rows against the 165-activity master list.
+// Parallel matching of imported rows against the standard activity list.
 import { MASTER_ACTIVITIES, MASTER_BY_ID, type MasterActivity } from './master';
 
 const STOP = new Set(['and', 'the', 'of', 'for', 'to', 'in', 'at', 'with', 'from', 'a', 'an', 'on', 'by', 'where', 'applicable']);

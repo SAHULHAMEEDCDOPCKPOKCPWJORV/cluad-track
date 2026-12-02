@@ -363,7 +363,7 @@ function Workspace({ user, storeKind, onLogout, onUser }: { user: SessionUser; s
       manpower: <ManpowerView />, delays: <DelaysView />, report: <ReportView />, calendar: <CalendarView />, users: <UsersView />, audit: <AuditView />,
     }[current.view];
 
-  const badges: Partial<Record<View, string>> = { projects: 'Home', schedule: `${visible.length || 165} Act`, delays: 'Live Risk', report: 'AI', };
+  const badges: Partial<Record<View, string>> = { projects: 'Home', schedule: `${visible.length || 170} Act`, delays: 'Live Risk', report: 'AI', };
   const timeStr = savedAt?.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' });
 
   return (
@@ -531,7 +531,7 @@ function EmptySchedule({ project, full, hasAny, cal, onDone, toast }: { project:
       <div className="text-lg font-bold text-white">{hasAny ? 'No activities for your department in this project' : 'This project has no activities'}</div>
       <p className="mt-2 text-sm text-slate-400">{hasAny
         ? 'Your login only shows your own department\'s sections, and this project has none yet. Ask Planning (PLAN) to add them.'
-        : 'The schedule is empty. Rebuild the standard 165-activity schedule, or import an Excel file from the Master Schedule page.'}</p>
+        : 'The schedule is empty. Rebuild the standard 170-activity schedule, or import an Excel file from the Master Schedule page.'}</p>
       {!hasAny && full && <div className="mt-5"><Button onClick={rebuild} loading={busy}>Rebuild standard schedule</Button></div>}
     </div>
   );

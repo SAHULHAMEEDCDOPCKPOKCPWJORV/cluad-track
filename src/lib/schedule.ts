@@ -1,6 +1,7 @@
 // Scheduling engine: schedule generation, CPM float, forecast/ripple analysis, S-curves.
 import { WorkCalendar, WorkIndex, addDays, toDate, toIso } from './calendar';
-import { MASTER_ACTIVITIES, MASTER_BY_ID, SECTION_NAMES, CUSTOM_SECTION } from './master';
+import { SECTION_NAMES, CUSTOM_SECTION, predecessorsFor, templateActivities } from './master';
+import { LEGACY_SECTION_NAMES } from './legacyMaster';
 import type { Activity, ActivityStatus } from './types';
 
 const maxIso = (a: string, b: string) => (a > b ? a : b);
@@ -10,7 +11,7 @@ export const activityKey = (projectId: string, activityId: string) => `${project
 
 /** Predecessor activity IDs for an activity (from the master logic), limited to those present in the project. */
 export function predsOf(a: Pick<Activity, 'activityId'>, present: Set<string>): string[] {
-  return (MASTER_BY_ID.get(a.activityId)?.predecessors ?? []).filter((p) => present.has(p));
+  return predecessorsFor(a.activityId).filter((p) => present.has(p));
 }
 
 /** Topological order (Kahn). Activities whose logic can't be resolved keep their S.No order. */
@@ -66,42 +67,45 @@ export function forwardSchedule<T extends Activity>(acts: T[], cal: WorkCalendar
   return acts.map((a) => result.get(a.activityId)!);
 }
 
-/** Build a fresh project schedule from the 165-activity master list. */
-export function generateFromMaster(projectId: string, projectStart: string, cal: WorkCalendar, user = 'system'): Activity[] {
-  const base: Activity[] = MASTER_ACTIVITIES.map((m) => ({
-    id: activityKey(projectId, m.activityId),
-    projectId,
-    sNo: m.sNo,
-    activityId: m.activityId,
-    activityName: m.name,
-    section: m.section,
-    department: m.department,
-    plannedDuration: m.duration,
-    plannedStartDate: projectStart,
-    plannedEndDate: projectStart,
-    baselineStartDate: null,
-    baselineEndDate: null,
-    actualDuration: null,
-    actualStartDate: null,
-    actualEndDate: null,
-    progressPercent: 0,
-    weightage: 0,
-    isMilestone: m.isMilestone,
-    delayDays: 0,
-    delayLabel: '0',
-    status: 'Not Started',
-    remarks: '',
-    incharge: '',
-    delayReason: '',
-    updatedBy: user,
-  }));
+/**
+ * Build a fresh project schedule from the standard template (Viruksha sections, 170 activities), with the
+ * optional PO section first when `includePo` is on. Dates keep the template's shape from the project start:
+ * each activity starts and finishes the same number of calendar days after the project start as in the template.
+ */
+export function generateFromMaster(projectId: string, projectStart: string, cal: WorkCalendar, user = 'system', includePo = false): Activity[] {
+  const base: Activity[] = templateActivities(includePo).map((m) => {
+    const start = cal.nextWorking(addDays(projectStart, m.startDay));
+    const finish = m.isMilestone ? start : maxIso(start, addDays(projectStart, m.finishDay));
+    return {
+      id: activityKey(projectId, m.activityId),
+      projectId,
+      sNo: m.sNo,
+      activityId: m.activityId,
+      activityName: m.name,
+      section: m.section,
+      department: m.department,
+      plannedDuration: m.duration,
+      plannedStartDate: start,
+      plannedEndDate: finish,
+      baselineStartDate: start,
+      baselineEndDate: finish,
+      actualDuration: null,
+      actualStartDate: null,
+      actualEndDate: null,
+      progressPercent: 0,
+      weightage: 0,
+      isMilestone: m.isMilestone,
+      delayDays: 0,
+      delayLabel: '0',
+      status: 'Not Started',
+      remarks: '',
+      incharge: '',
+      delayReason: '',
+      updatedBy: user,
+    };
+  });
   const weights = computeWeights(base);
-  return forwardSchedule(base, cal, projectStart).map((a, i) => ({
-    ...a,
-    weightage: weights[i],
-    baselineStartDate: a.plannedStartDate,
-    baselineEndDate: a.plannedEndDate,
-  }));
+  return base.map((a, i) => ({ ...a, weightage: weights[i] }));
 }
 
 // ───────────────────────────── Analysis ─────────────────────────────
@@ -527,7 +531,7 @@ export interface GroupSummary {
 export function summarizeBy(acts: Activity[], key: 'section' | 'department', cal: WorkCalendar, an: ProjectAnalysis): GroupSummary[] {
   const groups = new Map<string, Activity[]>();
   for (const a of acts) groups.set(String(a[key]), [...(groups.get(String(a[key])) ?? []), a]);
-  const order = key === 'section' ? [...SECTION_NAMES, CUSTOM_SECTION] : ['PLAN', 'LAND', 'ENG', 'PRO', 'SITE', 'TRN', 'COMM'];
+  const order = key === 'section' ? [...SECTION_NAMES, ...LEGACY_SECTION_NAMES, CUSTOM_SECTION] : ['PLAN', 'LAND', 'ENG', 'PRO', 'SITE', 'TRN', 'COMM'];
   const keys = [...groups.keys()].sort((x, y) => (order.indexOf(x) + 1 || 99) - (order.indexOf(y) + 1 || 99));
   const wAll = weightsFor(acts);
   const wOf = new Map(acts.map((a, i) => [a.activityId, wAll[i]]));

@@ -12,7 +12,7 @@ import { PROJECT_STATUSES, PROJECT_TYPES } from '@/lib/types';
 import { STATES, UNION_TERRITORIES, DISTRICTS } from '@/lib/locations';
 import { fmt, diffDays, todayIso, isValidIso } from '@/lib/calendar';
 import { generateFromMaster } from '@/lib/schedule';
-import { MASTER_ACTIVITIES } from '@/lib/master';
+import { PO_SECTION, SECTIONS, STANDARD_COUNT, templateActivities } from '@/lib/master';
 
 const STATUS_COL: Record<string, string> = { Planning: C.violet, 'In Progress': C.blue, 'On Hold': C.amber, Completed: C.emerald };
 const TYPE_LABEL: Record<string, string> = { 'Solar EPC': 'Solar EPC (Engineering, Procurement & Construction)', 'Solar IPP': 'Solar IPP (Independent Power Producer)' };
@@ -78,7 +78,7 @@ export default function ProjectsView({ notice }: { notice?: string } = {}) {
       </div>
 
       {projects.length === 0 ? (
-        <Empty icon={<FolderOpen className="h-10 w-10" />} title="No projects yet" text={`Create a project and SWELECT generates the full ${MASTER_ACTIVITIES.length}-activity schedule on the working calendar.`} action={user.canEdit && <Button onClick={() => setEditing('new')}><Plus className="h-4 w-4" />Create first project</Button>} />
+        <Empty icon={<FolderOpen className="h-10 w-10" />} title="No projects yet" text={`Create a project and SWELECT generates the full ${STANDARD_COUNT}-activity schedule on the working calendar.`} action={user.canEdit && <Button onClick={() => setEditing('new')}><Plus className="h-4 w-4" />Create first project</Button>} />
       ) : (
         <>
           <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
@@ -341,7 +341,7 @@ export function ProjectSetupPage() {
   const [pwOpen, setPwOpen] = useState(false);
   return (
     <div className="mx-auto max-w-4xl space-y-4">
-      <PageHeader title={target ? 'Project Setup' : 'Create New Project'} badge={target ? `${target.capacityMw} MW` : `${MASTER_ACTIVITIES.length} Work Packages`} subtitle="Master parameters, location hierarchy and working calendar"
+      <PageHeader title={target ? 'Project Setup' : 'Create New Project'} badge={target ? `${target.capacityMw} MW` : `${STANDARD_COUNT} Work Packages`} subtitle="Master parameters, location hierarchy and working calendar"
         right={project && user.canEdit && (mode === 'edit'
           ? <div className="flex gap-2"><Button variant="outline" onClick={() => setPwOpen(true)}><KeyRound className="h-4 w-4" />{project.locked ? 'Project password' : 'Set project password'}</Button><Button variant="outline" onClick={() => setMode('new')}><Plus className="h-4 w-4" />New project</Button></div>
           : <Button variant="outline" onClick={() => setMode('edit')}><Pencil className="h-4 w-4" />Edit {project.name}</Button>)} />
@@ -357,8 +357,44 @@ function Lbl({ n, children, accent }: { n?: number; children: React.ReactNode; a
   return <span className={clsx('mb-1.5 block text-sm font-medium', accent ?? 'text-slate-300')}>{n != null && `${n}. `}{children}</span>;
 }
 
+/** The standard sections of every project, numbered, with the optional PO section switch. */
+function SectionPlan({ poOn, busy, existing, counts, onToggle }: { poOn: boolean; busy: boolean; existing: boolean; counts: { section: string }[] | null; onToggle: (on: boolean) => void }) {
+  const tpl = templateActivities(poOn);
+  const rows = SECTIONS.filter((s) => poOn || s.name !== PO_SECTION).map((s) => ({
+    name: s.name,
+    po: s.name === PO_SECTION,
+    n: counts ? counts.filter((a) => a.section === s.name).length : tpl.filter((a) => a.section === s.name).length,
+  }));
+  return (
+    <div className="rounded-xl border border-dark-700 bg-dark-950/50 p-4">
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <span className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-solar-gold"><Layers className="h-4 w-4" />Schedule Sections</span>
+        <span className="text-xs text-slate-400">{existing ? 'Sections of this project' : `Every new project gets these ${STANDARD_COUNT} standard activities${poOn ? ' + 5 PO activities' : ''}`}</span>
+        <label className="ml-auto flex cursor-pointer items-center gap-2 text-sm font-semibold text-white">
+          <span>PO section</span>
+          <button type="button" role="switch" aria-checked={poOn} aria-label="PO section on or off" disabled={busy} onClick={() => onToggle(!poOn)}
+            className={clsx('relative h-6 w-11 rounded-full transition-colors disabled:opacity-50', poOn ? 'bg-brand-emerald' : 'bg-slate-500')}>
+            <span className={clsx('absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all', poOn ? 'left-[22px]' : 'left-0.5')} />
+          </button>
+          <span className={clsx('w-8 font-mono text-xs', poOn ? 'text-emerald-300' : 'text-slate-400')}>{poOn ? 'ON' : 'OFF'}</span>
+        </label>
+      </div>
+      <ol className="grid gap-1.5 md:grid-flow-col md:grid-cols-2" style={{ gridTemplateRows: `repeat(${Math.ceil(rows.length / 2)}, minmax(0, auto))` }}>
+        {rows.map((r, i) => (
+          <li key={r.name} className={clsx('flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm', r.po ? 'border-brand-emerald/50 bg-brand-emerald/10' : 'border-dark-700 bg-dark-900')}>
+            <span className="w-[74px] shrink-0 whitespace-nowrap font-mono text-xs text-slate-400">Section {i + 1}</span>
+            <span className="flex-1 font-semibold text-white">{r.name}</span>
+            <span className="whitespace-nowrap font-mono text-xs text-slate-300">{r.n} activities</span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-2 text-[11px] text-slate-500">PO section OFF: section 1 is Land and Site Development. ON: the PO section becomes section 1, it is planned first, and all S.No and section numbers move down. It counts in the dashboard progress and S-curves.</p>
+    </div>
+  );
+}
+
 function SetupForm({ project, onDone }: { project: Project | null; onDone: () => void }) {
-  const { cal, holidays, projects, reloadProjects, openProject, toast, reloadProject, user } = useApp();
+  const { cal, holidays, projects, reloadProjects, openProject, toast, reloadProject, user, activities } = useApp();
   const [f, setF] = useState({
     name: project?.name ?? '',
     capacityMw: project?.capacityMw ?? 50,
@@ -373,17 +409,34 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
     description: project?.description ?? '',
   });
   const [busy, setBusy] = useState(false);
+  // Optional PO section (section 1 when on). New project: chosen here. Existing project: switched at once.
+  const hasPo = !!project && activities.some((a) => a.section === PO_SECTION);
+  const [includePo, setIncludePo] = useState(false);
+  const poOn = project ? hasPo : includePo;
+  const togglePo = async (on: boolean) => {
+    if (!project) { setIncludePo(on); return; }
+    if (!confirm(on
+      ? 'Add the PO section as section 1? Its 5 activities become S.No 1–5 and every other S.No moves down by 5. They are planned just before the current start, so no existing date changes.'
+      : 'Remove the PO section? Its activities are deleted and S.No closes up. This is refused if any PO activity has progress or actual dates.')) return;
+    setBusy(true);
+    try {
+      await api.setPoSection(project.id, on);
+      toast(on ? 'PO section added as section 1' : 'PO section removed');
+      await reloadProject();
+      await reloadProjects();
+    } catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(false); }
+  };
   const [projectPassword, setProjectPassword] = useState('');
   const [projectPassword2, setProjectPassword2] = useState('');
   const districts = DISTRICTS[f.state];
   const villages = [...new Set(projects.filter((p) => p.district === f.district && p.village).map((p) => p.village))];
   const readOnly = !user.canEdit;
 
-  // Planned duration: blank = standard 165-activity master duration; type a number (or pick an end date) to fit the schedule to it.
+  // Planned duration: blank = standard schedule duration; type a number (or pick an end date) to fit the schedule to it.
   const masterEnd = useMemo(() => {
     if (!isValidIso(f.plannedStartDate)) return '';
-    return generateFromMaster('PREVIEW', f.plannedStartDate, cal).map((a) => a.plannedEndDate).reduce((a, b) => (a > b ? a : b));
-  }, [f.plannedStartDate, cal]);
+    return generateFromMaster('PREVIEW', f.plannedStartDate, cal, 'system', includePo).map((a) => a.plannedEndDate).reduce((a, b) => (a > b ? a : b));
+  }, [f.plannedStartDate, cal, includePo]);
   const start = f.plannedStartDate;
   const currentWd = project ? cal.countWorking(project.plannedStartDate, project.plannedEndDate) : 0;
   const [dur, setDur] = useState<number | ''>(project ? currentWd : '');
@@ -410,6 +463,7 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
         onDone();
       } else {
         if (dur !== '') payload.plannedDuration = plannedWd;
+        payload.includePo = includePo;
         if (!projectPassword) throw new Error('Project password is required');
         if (projectPassword.length < 6) throw new Error('Project password must be at least 6 characters');
         if (projectPassword !== projectPassword2) throw new Error('The two project passwords do not match');
@@ -484,8 +538,10 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
         </div>
         <p className="mt-2 text-[11px] text-slate-500">{project
           ? 'Changing the start date, duration or end date re-plans all planned activity dates to fit (actual dates and progress are kept).'
-          : `${MASTER_ACTIVITIES.length} master activities will be scheduled from the start date with predecessor logic${dur !== '' ? `, fitted to ${plannedWd} working days` : ''}.`}</p>
+          : `${templateActivities(includePo).length} standard activities will be scheduled from the start date${dur !== '' ? `, fitted to ${plannedWd} working days` : ''}.`}</p>
       </div>
+
+      <SectionPlan poOn={poOn} busy={busy} existing={!!project} counts={project ? activities : null} onToggle={togglePo} />
 
       <label className="block"><Lbl n={11}>Project Description</Lbl>
         <textarea className="w-full rounded-lg border border-dark-600 bg-dark-900 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-solar-amber focus:outline-none" rows={3} value={f.description} onChange={(e) => set('description', e.target.value)} placeholder="e.g. Ground Mounted Solar PV project with central inverter station, 110kV bay evacuation..." />

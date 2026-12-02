@@ -143,6 +143,30 @@ check('planned manpower can be cleared', (await site.call('PUT', `/api/projects/
 const au = await admin.call('GET', `/api/audit?projectId=${P}`);
 check('manpower changes are in the activity history with the user', au.data.logs.some((l) => l.action === 'MANPOWER_UPDATED' && l.userEmail === 'site@swelect.com'));
 
+// ── Standard sections for new projects, optional PO section ──
+{
+  const secs = (l) => [...new Set(l.map((a) => a.section))];
+  const std = created.data.activities;
+  check('new project: 170 activities in 9 sections, section 1 = Land and Site Development', std.length === 170 && secs(std).length === 9 && secs(std)[0] === 'LAND AND SITE DEVELOPMENT', `${std.length} ${secs(std)[0]}`);
+  const po = await admin.call('POST', '/api/projects', { name: `PO on ${RUN}`, capacityMw: 3, plannedStartDate: today, projectPassword: 'po-on-pw', includePo: true });
+  const pl = po.data.activities ?? [];
+  check('PO ON at creation: 175 activities, PO is section 1 with S.No 1-5', po.status === 201 && pl.length === 175 && secs(pl)[0] === 'PURCHASE ORDER (PO)' && pl.filter((a) => a.section === 'PURCHASE ORDER (PO)').map((a) => a.sNo).join() === '1,2,3,4,5');
+  check('PO ON at creation: Land and Site Development starts at S.No 6', pl.find((a) => a.activityName === 'Land identification')?.sNo === 6);
+  // switch it on and off for an existing project (open it again with its password first)
+  await admin.call('POST', `/api/projects/${P}/unlock`, { password: PW });
+  const before = (await admin.call('GET', `/api/projects/${P}`)).data.activities ?? [];
+  const datesOf = (list) => list.filter((a) => a.section !== 'PURCHASE ORDER (PO)').map((a) => `${a.activityId}:${a.plannedStartDate}:${a.plannedEndDate}:${a.actualStartDate}:${a.actualEndDate}`).sort().join('|');
+  let r = await admin.call('PUT', `/api/projects/${P}/po-section`, { enabled: true });
+  let l = (r.data.activities ?? []).sort((a, b) => a.sNo - b.sNo);
+  check('PO switched ON for an existing project: section 1, S.No renumbered 1..175', r.status === 200 && l.length === 175 && l[0].section === 'PURCHASE ORDER (PO)' && l[5].activityName === 'Land identification' && l.map((a) => a.sNo).join() === Array.from({ length: 175 }, (_, i) => i + 1).join());
+  check('existing dates unchanged when PO is added', before.length === 170 && datesOf(l) === datesOf(before));
+  check('weightages still add up to 100', Math.abs(l.reduce((x, a) => x + Number(a.weightage), 0) - 100) < 0.1, String(l.reduce((x, a) => x + Number(a.weightage), 0)));
+  r = await admin.call('PUT', `/api/projects/${P}/po-section`, { enabled: false });
+  l = (r.data.activities ?? []).sort((a, b) => a.sNo - b.sNo);
+  check('PO switched OFF: back to 170, Land is S.No 1', r.status === 200 && l.length === 170 && l[0].activityName === 'Land identification' && l[0].sNo === 1);
+  check('PO switch needs a boolean', (await admin.call('PUT', `/api/projects/${P}/po-section`, { enabled: 'yes' })).status === 400);
+}
+
 // clean up the test holiday
 await admin.call('DELETE', `/api/company-holidays?date=${hDate}`);
 

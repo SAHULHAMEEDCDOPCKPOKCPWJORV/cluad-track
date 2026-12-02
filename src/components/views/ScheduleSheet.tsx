@@ -154,6 +154,8 @@ export default function ScheduleSheet() {
   const rows = activities.filter((a) => (!section || a.section === section) && (!q || `${a.activityId} ${a.activityName}`.toLowerCase().includes(q.toLowerCase())));
   const groups = [...new Set(rows.map((a) => a.section))].sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
   const allSections = [...new Set(activities.map((a) => a.section))];
+  // Section numbers follow the project's own sections in standard order (the PO section, when on, is section 1).
+  const sectionNo = new Map([...allSections].sort((x, y) => (ORDER.indexOf(x) + 1 || 99) - (ORDER.indexOf(y) + 1 || 99)).map((x, i) => [x, i + 1]));
   const secColors = sectionColorMap(allSections);
   const inchargeNames = [...new Set(activities.map((a) => a.incharge).filter(Boolean))].sort();
   const wd = cal.countWorking(project!.plannedStartDate, project!.plannedEndDate);
@@ -255,7 +257,7 @@ export default function ScheduleSheet() {
                         <div className="flex flex-wrap items-center gap-2.5">
                           <button onClick={() => toggle(g)} className="text-slate-300">{isCol ? <ChevronRight className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}</button>
                           <span className="h-3 w-3 rounded-full" style={{ background: color, boxShadow: `0 0 8px ${color}` }} />
-                          <span className="font-bold" style={{ color }}>{g}</span>
+                          <span className="font-bold" style={{ color }}>SECTION {sectionNo.get(g)}: {g}</span>
                           <span className="font-mono text-xs text-slate-300">({list.length} activities)</span>
                           {secStart && <span className="font-mono text-[11px] text-slate-400">{fmt(secStart)} → {fmt(secEnd)}</span>}
                           <span className="rounded px-1.5 py-0.5 font-mono text-[11px] font-bold" style={{ color, background: `${color}22` }}>{secProg}%</span>

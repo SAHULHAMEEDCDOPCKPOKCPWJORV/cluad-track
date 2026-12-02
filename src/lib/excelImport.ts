@@ -297,7 +297,7 @@ export async function downloadTemplate(projectName: string, acts: Activity[]) {
   [
     'SWELECT schedule import template',
     'Dates: DD-MM-YYYY. Duration: working days (Sundays included; gazetted holidays excluded).',
-    'Rows are matched to the 165-activity master list by Activity ID, then by name similarity.',
+    'Rows are matched to the standard activity list by Activity ID, then by name similarity.',
     'Rows that do not match can be added as project-specific (custom) activities during import.',
     'Leave a cell blank to keep the current value.',
   ].forEach((t, i) => (notes.getCell(`A${i + 1}`).value = t));

@@ -1,9 +1,12 @@
-// SWELECT master work-breakdown: 9 sections, 165 activities with logic links.
-// Line format: "Activity name|working-day duration|predecessors"
-//   - predecessors: comma list of local indices (1-based) or CODE:n cross-section refs.
-//   - empty predecessors = previous activity (first activity uses the section's `after`).
-//   - a name ending with * is a milestone (duration 0).
+// SWELECT standard schedule for every new project: the Viruksha section structure.
+//   9 sections, 170 activities, plus an optional PO section (5 activities) placed first when switched on.
+// Line format: "Activity name|planned duration (working days)|start day|finish day[|M]"
+//   - start / finish day: calendar days from the project start (the shape of the Viruksha plan).
+//   - M marks a milestone.
+// Logic links (for forecasting and the critical path) are derived from the dates: each activity follows the
+// latest-finishing earlier activity of its section that ends on or before it starts.
 import type { Department } from './types';
+import { LEGACY_BY_ID } from './legacyMaster';
 
 export interface MasterActivity {
   sNo: number;
@@ -15,276 +18,316 @@ export interface MasterActivity {
   duration: number;
   isMilestone: boolean;
   predecessors: string[];
+  /** Calendar days from the project start (without the PO section). */
+  startDay: number;
+  finishDay: number;
+  /** Part of the optional PO section. */
+  optional: boolean;
 }
 
 interface SectionDef {
   code: string;
   name: string;
   dept: Department;
-  after: string[];
+  optional?: boolean;
   items: string[];
 }
 
+/** The optional PO section: when switched on it becomes section 1 and everything else starts after it. */
+export const PO_SECTION = 'PURCHASE ORDER (PO)';
+export const PO_CODE = 'PO';
+
 const SECTION_DEFS: SectionDef[] = [
   {
-    code: 'PLN', name: 'Project Initiation & Planning', dept: 'PLAN', after: [],
+    code: 'PO', name: PO_SECTION, dept: 'PLAN', optional: true,
     items: [
-      'Project kick-off & charter approval|3',
-      'Project team mobilisation & RACI matrix|4',
-      'Master schedule (L1/L2) baseline preparation|7',
-      'Budget & cost baseline approval|5|2',
-      'Risk register & HSE plan|5|3',
-      'Quality assurance plan (QAP) approval|5|3',
-      'Procurement strategy & vendor long-list|6|4',
-      'Contract packaging & tender strategy|5',
-      'Statutory compliance matrix|4|3',
-      'Financial closure documentation|10|4',
-      'PMIS & document control setup|4|2',
-      'Stakeholder & community engagement plan|4|9',
-      'Progress reporting & MIS framework|3|11',
-      'Planning baseline sign-off*|0|5,6,8,10,12,13',
+      'Customer PO / LOA received|0|0|0|M',
+      'PO review & acceptance|3|0|2',
+      'Advance payment / bank guarantee|7|3|9',
+      'Contract agreement signing|5|3|7',
+      'Project kick-off meeting|1|10|10',
     ],
   },
   {
-    code: 'LND', name: 'Land & Statutory Approvals', dept: 'LAND', after: ['PLN:1'],
+    code: 'LSD', name: 'LAND AND SITE DEVELOPMENT', dept: 'LAND',
     items: [
-      'Site identification & reconnaissance survey|10',
-      'Land title due diligence|12',
-      'Land lease / sale agreement negotiation|15',
-      'Land registration & mutation|10',
-      'Land conversion (change of land use)|20|4',
-      'Topographical survey|8|1',
-      'Geotechnical investigation|12|6',
-      'Hydrology & drainage study|6|6',
-      'Environmental screening & clearance|8|2',
-      'Forest / wildlife NOC verification|10|9',
-      'Panchayat / local body NOC|8|3',
-      'State nodal agency (SNA) registration|7|PLN:3',
-      'Discom feasibility & connectivity approval|20|12',
-      'Grid connectivity / LTA application|15|12',
-      'Electrical inspectorate approval (CEIG drawings)|12|13',
-      'Aviation / defence NOC (where applicable)|10|9',
-      'Construction water source approval|6|11',
-      'Access road right-of-way|8|4',
-      'Land possession handover|3|5,18',
-      'Land & approvals clearance*|0|7,8,10,14,15,16,17,19',
+      'Land identification|5|0|6',
+      'Land survey|2|6|8',
+      'Land legal diligence|15|8|28',
+      'Land registration|5|28|34',
+      'Land possession|5|35|41',
+      'Boundary & Contour Survey|0|35|38|M',
+      'Soil & ERT, Geological Test|5|38|44',
+      'Land grading/development|5|35|41',
+      'Pull out/Lateral displacement test|8|41|51',
     ],
   },
   {
-    code: 'ENG', name: 'Engineering & Design', dept: 'ENG', after: ['PLN:3'],
+    code: 'EDD', name: 'ENGINEERING, DESIGN AND DRAWINGS', dept: 'ENG',
     items: [
-      'Design basis report & technical specifications|7',
-      'Solar resource assessment & PVsyst energy yield|8|1',
-      'Plant layout & block design|10|LND:6,2',
-      'DC string & array sizing|6',
-      'Single line diagram (SLD)|8|3',
-      'Inverter & transformer sizing|5|4,5',
-      'MMS structural design & wind-load analysis|12|3',
-      'Civil foundation design (piles / RCC)|10|7,LND:7',
-      'DC & AC cable sizing and routing|8|6',
-      'Earthing & lightning protection design|7|3',
-      'SCADA & communication architecture|8|5',
-      'Control room / ICR building design|8|3',
-      'Substation / switchyard design|12|5',
-      'Drainage & internal road design|6|LND:8,3',
-      'Fire-fighting & security system design|6|12',
-      'Bill of quantities (BoQ) finalisation|5|8,9,10,13',
-      'Vendor drawing review & approval|15|PRC:4',
-      "Design review with client / owner's engineer|5|17,11,14,15",
-      'Issue of GFC drawings|4',
-      'Engineering freeze*|0',
+      'Packaging philosophy|2|38|41',
+      'Finalisation of the concept|1|35|36',
+      'RFQ for the procurement|2|36|38',
+      'MDA list|7|3|11',
+      'MDL (Master drawing list)|7|3|11',
+      'MODULE MOUNTING STRUCTURE GA DRG|5|38|44',
+      'PEG MARKING (PILE DRILLING) LAYOUT|2|38|41',
+      'BOUNDARY FENCING GA DRAWING|5|38|44',
+      'CONTROL ROOM GA & CONSTRUCTION LAYOUT|2|38|41',
+      'CONTROL ROOM FOUNDATION DETAILS|2|38|41',
+      'TRANSFORMER FOUNDATION GA DRAWING|5|38|44',
+      'TRANSFORMER AND METERING YARD FENCING DETAILS|5|38|44',
+      'BACKUP DG FOUNDATION GA DRAWING|5|38|44',
+      'SPV PLANT LAYOUT|5|38|44',
+      'AC SINGLE LINE DIAGRAM|5|36|42',
+      'DC SINGLE LINE DIAGRAM|5|36|42',
+      'AUX.POWER SUPPLY SLD|5|36|42',
+      'SPV PLANT LAYOUT WITH INVERTER GROUPING|2|36|38',
+      'SPV PLANT LAYOUT WITH EARTHING POSITION|2|36|38',
+      'SPV PLANT LAYOUT WITH LIGHTNING ARRESTER POSITION|5|36|42',
+      'SWITCH YARD LAYOUT|5|38|45',
+      'ELECTRICAL EQUIPMENT LAYOUT|5|36|42',
+      'AC SIDE EARTHING LAYOUT|5|36|42',
+      'DC/LT CABLE TRENCH CROSS SECTION DRAWING|5|36|42',
+      'SECURITY ROOM GA DRAWING|5|38|45',
+      'REST ROOM GA DRAWING|5|38|45',
+      'MAIN GATE & WICKET GA DRAWING|5|38|45',
+      'CCTV SLD DRAWINGS|5|36|42',
+      'SCADA SLD DRAWINGS|5|36|42',
+      'MODULE CLEANING SYSTEM|5|38|45',
+      'SOFTENER PLANT GA DRAWING|5|38|44',
     ],
   },
   {
-    code: 'PRC', name: 'Procurement & Logistics', dept: 'PRO', after: ['ENG:6'],
+    code: 'PRM', name: 'PROCUREMENT & MATERIALS', dept: 'PRO',
     items: [
-      'Vendor pre-qualification|8',
-      'RFQ issue for major packages|5|1,ENG:16',
-      'Technical & commercial bid evaluation|10',
-      'Negotiation & vendor finalisation|7',
-      'PO – Solar PV modules|3',
-      'PO – String / central inverters|3|4',
-      'PO – Module mounting structures|3|4',
-      'PO – DC & AC cables|3|4',
-      'PO – Inverter / power transformers|3|4',
-      'PO – HT switchgear & protection panels|3|4',
-      'PO – SCADA, weather station & CCTV|3|4',
-      'PO – Earthing & lightning protection material|2|4',
-      'Advance payment & LC opening|7|5,6,7,8,9,10',
-      'Pre-dispatch inspection plan & FAT schedule|5',
-      'Module manufacturing, FAT & dispatch|45|14',
-      'MMS fabrication & galvanising|35|14,ENG:7',
-      'Inverter manufacturing & dispatch|40|14',
-      'Transformer manufacturing & type testing|60|14',
-      'Cable & BoS material dispatch|25|14,11,12',
-      'Logistics, transit insurance & e-way bills|15|15,17',
-      'Material receipt, inspection & storage at site|20|20,16,18,19',
-      'Procurement complete*|0',
+      'Release of RFP|5|3|9',
+      'PV MODULES|11|38|58',
+      'MMS Column Post Delivery|7|38|44',
+      'MMS Purlin, Rafter, Side Bracing, Front Bracing|7|38|58',
+      'SS-304, HDG-Fasteners|7|38|58',
+      'String Combiner Box|7|38|69',
+      'SCB Mounting Frame with Accessories -As per Drawing|7|38|58',
+      '5 KVA Aux Transformer & Main LT Panel|7|38|69',
+      'RPDB, LDB, CRITICAL LOAD DB|7|38|69',
+      'Str to Str Earthing Interlooping - 1Cx 16 Sqmm|7|38|58',
+      'CENTRAL INVERTER|7|38|90',
+      'INVERTER DUTY Transformer|10|38|90',
+      'Field HT Panel|7|38|90',
+      'DC CABLE - 1.9KV/1500V,1C x 240 Sqmm Al.Arm cable|7|38|90',
+      'DC Cable 6 Sq.mm|7|38|58',
+      'Al BBT|5|93|104',
+      'Computer|7|38|58',
+      'SCADA Data-logger with Accessories|7|38|58',
+      'HT Cable 3Cx300Sqmm|7|38|58',
+      'DC Side supply -MC4 Connector|7|38|58',
+      'Cable Tray (150 X 75 mm x 1.2 mm) Perforated Cable Tray with mounting accessories|7|38|58',
+      '45 Watts LED Street Lights|7|38|58',
+      'LT Cable|7|38|58',
+      'Digilog Modem|7|38|58',
+      'Energy Meter|7|38|58',
+      'SLDC RTU with Accessories|7|38|58',
+      '28MM CONDUIT PA 06|7|38|58',
+      'uPVC Conduit-50mm Dia|7|38|58',
+      'Communication SPD|7|38|58',
+      'DWC Conduit-50mm Dia (UV Stablized)|7|38|58',
+      'Coupler for 1.5 Inch uPVC (Water Proof)|7|38|58',
+      'T- JOINT -(Water Proof) - 1.5 Inch uPVC Pipe|7|38|58',
+      'L BEND (1.5 Inch PVC) --(Water Proof)|7|38|58',
+      'DWC ELBOW-50mm Dia (Between String and UPVC Conduit)|7|38|58',
+      'Earthing materials|7|38|58',
+      'ESE LA & Convectional LA|7|38|58',
+      'Communication Cable LAPP|7|38|58',
+      '1 Inch HDPE Pipes ( For Communication Cable)|7|38|58',
+      'UPS|15|38|58',
+      'Panel Cleaning Materials|7|38|58',
     ],
   },
   {
-    code: 'CIV', name: 'Civil & Infrastructure Works', dept: 'SITE', after: ['LND:19', 'ENG:8'],
+    code: 'SOP', name: 'SERVICES AND ORDER PLACEMENT', dept: 'PRO',
     items: [
-      'Site mobilisation & temporary facilities|8',
-      'Site clearing, grubbing & levelling|20',
-      'Boundary fencing & main gate|15|1',
-      'Internal & access road construction|25|2,ENG:14',
-      'Survey layout & pile marking|8|2',
-      'Pile load testing (initial)|10',
-      'Pile / foundation installation|45|6,ENG:19',
-      'Foundation curing & inspection|7',
-      'Foundation completion*|0',
-      'Cable trench excavation & PCC|20|5',
-      'Drainage & storm-water works|18|2',
-      'Control room / ICR building construction|40|1,ENG:12',
-      'Transformer & switchgear plinths|12|5',
-      'Switchyard civil works|30|5,ENG:13',
-      'Water supply & storage tank|8|1',
-      'Security cabin & watch towers|10|3',
-      'Module cleaning system pipeline|12|10',
-      'Area lighting pole foundations|8|10',
-      'Final civil snag clearance|6|9,11,12,13,14,15,16,17,18,4',
-      'Civil works complete*|0',
+      'RFQ for services|3|11|16',
+      'Evaluation of offer|2|11|14',
+      'Order placement|1|15|16',
+      'NTP for each project|3|11|16',
+      'Material delivery at site based on NTP|58|4|79',
     ],
   },
   {
-    code: 'MEC', name: 'Mechanical Installation', dept: 'SITE', after: ['CIV:6'],
+    code: 'CSE', name: 'CIVIL AND SITE EXECUTION', dept: 'SITE',
     items: [
-      'MMS material sorting & block-wise issue|5|PRC:16,CIV:6',
-      'MMS erection – Phase 1|25|1,CIV:7',
-      'MMS erection – Phase 2|25',
-      'MMS alignment, torque & QA check|8',
-      'Module receipt & pre-installation inspection|5|PRC:21',
-      'Module installation – Phase 1|20|5,2',
-      'Module installation – Phase 2|20|6,3',
-      'Module clamp torque & alignment check|6|7,4',
-      'String / combiner box mounting|10|6',
-      'Inverter skid / station placement|8|PRC:21,CIV:13',
-      'Transformer placement & oil filtration|10|10',
-      'HT panel / RMU erection|6|10',
-      'Module cleaning system installation|10|CIV:17,7',
-      'Weather monitoring station installation|4|CIV:18',
-      'Mechanical punch list closure|6|8,9,11,12,13,14',
-      'Mechanical completion*|0',
+      'RCC Control Room (MCR)|25|41|106',
+      'Main Gate & Wicket gate|25|41|73',
+      'Pheriperal Fencing|30|30|49',
+      'Transformer Foundation|15|41|60',
+      'Transformer Yard Fencing|20|41|66',
+      'Rest Room|25|41|73',
+      'WMM Road formation|10|66|79',
+      'Security Room|25|41|73',
+      'Panel Cleaning System|15|106|125',
+      'Oil choke pit|15|41|60',
+      'Peg marking|5|41|48',
+      'DTH Drilling|8|42|55',
+      'Column Post Concreting|7|43|52',
+      'SCB colum post marking & drilling|1|41|42',
+      'MMS Assembly|10|44|57',
+      'Module mounting|10|48|66',
+      'SCB Canopy station|2|50|52',
+      'SCB fixing & Erection Work|2|42|44',
+      '6 Sq.mm DC Cable laying|5|58|64',
+      'DC side 240/300Sqmm laying Trench Excavation / refilling|7|52|62',
+      '50 mm dia PVC/DWC Conduit laying|3|64|69',
+      'MC4 Connector termination|5|69|74',
+      'MMS interlooping Cable (2 x 1C x16 Sq.mm)|3|66|71',
+      'AC Side Earthing|6|106|113',
+      'Installation DC Side Earthing GI flat laying-25x6|7|52|62',
+      'Switch Yard Foundation|5|59|65',
+      'Switch Yard (Erection)|10|65|78',
+      'Erection of ESE LA & Conventional LA|8|58|69',
+      'HT Cable Laying|2|91|93',
+      'Erection of 25 Watts Streets Lights|8|29|38',
+      'Transformer (Erection)|2|90|92',
+      'Street Cable Trench Excavation / refilling|4|23|29',
+      'Inverter Erection|4|90|95',
+      'Installation of Fencing - Metering Yard|7|78|87',
+      'HT Panel (Erection)|1|90|91',
+      'HT Terminations|1|94|95',
+      'TRF to INVERTER side termination(BBT)|1|105|107',
+      '50 x 6 GI flat earthing for INVERTER & PE GND|2|95|98',
+      'Control room equpiment, cabling & Wiring|5|97|102',
     ],
   },
   {
-    code: 'ELE', name: 'Electrical Installation', dept: 'SITE', after: ['MEC:6'],
+    code: 'OHT', name: 'OHTL – OVERHEAD TRANSMISSION LINE', dept: 'TRN',
     items: [
-      'DC cable laying (string to inverter)|25|MEC:9,CIV:10',
-      'MC4 crimping & string interconnection|20|MEC:6',
-      'String polarity & IV curve testing|10|1,2,MEC:7',
-      'AC LT cable laying (inverter to transformer)|15|MEC:10,MEC:11',
-      'HT cable laying & termination|15|MEC:11,MEC:12',
-      'Earthing grid installation|20|CIV:10',
-      'Lightning arrester installation|8|6',
-      'Earth pit resistance testing|4|7',
-      'Inverter cabling & termination|10|4,1',
-      'Transformer & HT panel termination|8|5',
-      'Auxiliary power & UPS installation|6|CIV:12',
-      'SCADA panel & communication cabling|15|11,MEC:14',
-      'CCTV & security system installation|10|11,CIV:16',
-      'Fire alarm & fire-fighting system|8|CIV:12',
-      'Area & control room lighting|10|CIV:18,11',
-      'Insulation resistance (IR) testing|6|9,10',
-      'Protection relay setting & testing|8|10,12',
-      'Electrical QA & punch list closure|8|3,8,13,14,15,16,17',
-      'CEIG inspection & approval|10|18,LND:15',
-      'Electrical completion*|0',
+      'Transmission line route identification|3|24|28',
+      'NOC from Panchayat/PWD/WRD/NHAI/FOREST|30|28|66',
+      'RFQ for OHTL|1|66|67',
+      'Contractor finalisation|3|67|72',
+      'ROUTE CLEAR|1|78|79',
+      'POLE MARKING|1|79|80',
+      'POLE SHIFTING|3|79|84',
+      'Bay Side work at S/S|0|0|0|M',
+      'BOREWELL FOR POLE|3|84|87',
+      'POLE ERECTION|3|84|87',
+      'CONDUCTOR STRINGING|3|87|91',
+      'POLE COPING AND MUFFING|1|91|92',
+      'DANGER BOARD & ACB FIXING|1|92|93',
     ],
   },
   {
-    code: 'TRN', name: 'Transmission & Evacuation', dept: 'TRN', after: ['ENG:13', 'LND:14'],
+    code: 'SAC', name: 'STATUTORY APPROVALS & CEIG INSPECTION', dept: 'LAND',
     items: [
-      'Route survey for transmission line|10',
-      'Tower spotting & profile approval|8',
-      'Right-of-way & tree-cutting compensation|20',
-      'Transmission line material procurement|40|2',
-      'Tower foundation works|30|3',
-      'Tower erection|25|5,4',
-      'Conductor stringing & sagging|20',
-      'Line testing & patrolling|6',
-      'Grid substation bay extension design|10|1',
-      'Bay equipment supply (CT/PT/CB/isolators)|45|9',
-      'Bay civil & structure works|20|9',
-      'Bay equipment erection & cabling|15|10,11',
-      'ABT / SEM metering installation & sealing|6|12',
-      'Protection coordination with Discom / STU|8|12,ELE:17',
-      'Switchyard energisation at plant end|5|ELE:20,13',
-      'Line charging approval from Discom / SLDC|10|8,14,15',
-      'Transmission line charging|2',
-      'Evacuation ready*|0',
+      'Submission of applications|1|65|66',
+      'Drawing Approval|10|66|79',
+      'Submission of Work Completion Report|1|105|106',
+      'Inspection Order|1|106|107',
+      'CEIG Inspection Date|1|107|108',
+      'Defects Report|1|108|109',
+      'Rectification Report|1|109|111',
+      'CEIGSafetyApproval|2|111|113',
     ],
   },
   {
-    code: 'COM', name: 'Testing & Commissioning', dept: 'COMM', after: ['ELE:20'],
+    code: 'GRD', name: 'GRID CONNECTIVITY – TANGEDCO / NCES', dept: 'TRN',
     items: [
-      'Pre-commissioning checklist & documentation|6',
-      'Cold commissioning (no-load tests)|8',
-      'Inverter commissioning & parameter setting|8|2,TRN:17',
-      'Hot commissioning & grid synchronisation|5',
-      'SCADA integration & remote data validation|6|4,ELE:12',
-      'Commissioning certificate from SNA / Discom|10|4',
-      'Commercial operation date (COD) declaration*|0|6,5',
-      'Performance ratio (PR) test|15|7',
-      'Reliability / trial run|10|7',
-      'As-built drawings submission|10|7',
-      'O&M manuals & spares handover|6|7',
-      'O&M team training|5|11',
-      'Punch list closure & final inspection|8|8,9',
-      'Project closure report|5|10,12,13',
-      'Project handover to O&M*|0',
+      'Load flow request to TANGEDCO/NCES in the name of the customer|5|41|48',
+      'Payment of Registration Fee, Consultancy Fee and 50% SD|1|48|49',
+      'Registration of the Project|2|49|51',
+      'Field inspection study by NCES/TANGEDCO|4|51|56',
+      'Forwarding of report from NCES/TANGEDCO to System Studies|2|56|59',
+      'Forwarding of report from System Studies to NCES/Chennai|1|59|60',
+      'NoC Clearance for the Project|3|60|64',
+      'Load flow approval in the name of Swelect|1|64|65',
+      'Payment of 100% SD by the customer|1|65|66',
+      'Issue of Note of Record/No Objection Certificate in name of the customer by CE/NCES/Chennai|3|66|71',
+      'Bay and Line Sharing Agreement between Companies|4|71|76',
+      'Solar PV Plant readiness (for CEIG inspection)|1|107|108',
+      'Submission of HT Line Diagram, Pole Schedule and Bay Work Completion Status to NCES Team|3|91|95',
+      'Field Inspection by SE/NCES Office - TL verification and work completion status|1|95|97',
+      'Receipt of Demand Note for payment of 10% Inspection Testing & Commissioning Charges for the Feeder|1|97|98',
+      'Payment of 10% Inspection Testing & Commissioning Charges for the Feeder|1|98|99',
+      'Field inspection by EE/O&M|0|99|99|M',
+      'Field inspection Report by EE/O&M|1|99|100',
+      'Work Completion Report from EDC|1|113|114',
+      'Grid connectivity Approval for the project from SE EDC Office|1|114|115',
+      'Second Completion Notice by SE Office|1|116|118',
+    ],
+  },
+  {
+    code: 'SYC', name: 'SYNCHRONIZATION AND COMMISSIONING', dept: 'COMM',
+    items: [
+      'Payment of EWA fee|1|116|118',
+      'Signing of Energy Wheeling Agreement (EWA)|1|116|118',
+      'Issue of Synchronization notice from SE EDC Office to field O&M team|1|116|118',
+      'Inspection visit by NCES & MRT Team - Synchronization & Commissioning of the Plant|1|116|118',
     ],
   },
 ];
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-function build(): { sections: { code: string; name: string; department: Department }[]; activities: MasterActivity[] } {
+function build() {
   const activities: MasterActivity[] = [];
-  let sNo = 0;
   for (const s of SECTION_DEFS) {
+    const local: MasterActivity[] = [];
     s.items.forEach((line, i) => {
-      const [rawName, rawDur, rawPreds] = line.split('|');
-      const isMilestone = rawName.trim().endsWith('*');
-      const name = rawName.trim().replace(/\*$/, '');
-      let preds: string[];
-      if (rawPreds && rawPreds.trim()) {
-        preds = rawPreds.split(',').map((p) => {
-          p = p.trim();
-          if (p.includes(':')) {
-            const [c, n] = p.split(':');
-            return `${c}-${pad(+n)}`;
-          }
-          return `${s.code}-${pad(+p)}`;
-        });
-      } else if (i === 0) {
-        preds = s.after.map((p) => {
-          const [c, n] = p.split(':');
-          return `${c}-${pad(+n)}`;
-        });
-      } else {
-        preds = [`${s.code}-${pad(i)}`];
-      }
-      activities.push({
-        sNo: ++sNo,
+      const [name, dur, sd, fd, m] = line.split('|');
+      const startDay = Number(sd);
+      const finishDay = Math.max(startDay, Number(fd));
+      // Follows the latest-finishing earlier activity of the same section that ends on or before this start.
+      const before = local.filter((p) => p.finishDay <= startDay).sort((a, b) => a.finishDay - b.finishDay || a.sNo - b.sNo).pop();
+      const a: MasterActivity = {
+        sNo: 0,
         activityId: `${s.code}-${pad(i + 1)}`,
         name,
         section: s.name,
         sectionCode: s.code,
         department: s.dept,
-        duration: isMilestone ? 0 : Number(rawDur),
-        isMilestone,
-        predecessors: preds,
-      });
+        duration: m === 'M' ? 0 : Number(dur),
+        isMilestone: m === 'M',
+        predecessors: before ? [before.activityId] : [],
+        startDay,
+        finishDay,
+        optional: !!s.optional,
+      };
+      local.push(a);
     });
+    activities.push(...local);
   }
-  return { sections: SECTION_DEFS.map((s) => ({ code: s.code, name: s.name, department: s.dept })), activities };
+  // The first Land activity follows the PO section when it is switched on (links to absent activities are ignored).
+  const firstLand = activities.find((a) => a.sectionCode === 'LSD');
+  if (firstLand) firstLand.predecessors = ['PO-05'];
+  activities.forEach((a, i) => (a.sNo = i + 1));
+  return { sections: SECTION_DEFS.map((s) => ({ code: s.code, name: s.name, department: s.dept, optional: !!s.optional })), activities };
 }
 
 const BUILT = build();
 export const SECTIONS = BUILT.sections;
+/** Section order: PO (when used) first, then the 9 standard sections. */
 export const SECTION_NAMES = SECTIONS.map((s) => s.name);
+/** Every template activity, PO section included (used to recognise imported rows). */
 export const MASTER_ACTIVITIES = BUILT.activities;
 export const MASTER_BY_ID = new Map(MASTER_ACTIVITIES.map((a) => [a.activityId, a]));
 export const CUSTOM_SECTION = 'Custom / Project-Specific';
+/** Calendar days the PO section occupies before Land and Site Development starts. */
+export const PO_SPAN_DAYS = Math.max(...MASTER_ACTIVITIES.filter((a) => a.optional).map((a) => a.finishDay)) + 1;
+
+/** The activities a new project gets, numbered 1..n: the 9 standard sections, with the PO section first when switched on. */
+export function templateActivities(includePo: boolean): MasterActivity[] {
+  const shift = includePo ? PO_SPAN_DAYS : 0;
+  return MASTER_ACTIVITIES.filter((a) => includePo || !a.optional).map((a, i) => ({
+    ...a,
+    sNo: i + 1,
+    startDay: a.optional ? a.startDay : a.startDay + shift,
+    finishDay: a.optional ? a.finishDay : a.finishDay + shift,
+  }));
+}
+
+export const STANDARD_COUNT = templateActivities(false).length;
+export const PO_COUNT = MASTER_ACTIVITIES.filter((a) => a.optional).length;
+
+/** Logic links for an activity: the standard template, else the earlier master list (older projects). */
+export function predecessorsFor(activityId: string): string[] {
+  return MASTER_BY_ID.get(activityId)?.predecessors ?? LEGACY_BY_ID.get(activityId)?.predecessors ?? [];
+}

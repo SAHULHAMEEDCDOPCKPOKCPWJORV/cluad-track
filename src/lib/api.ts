@@ -78,7 +78,7 @@ export const api = {
   changePassword: (currentPassword: string, newPassword: string) => req('/api/auth/password', { method: 'POST', json: { currentPassword, newPassword } }),
   projects: () => req<{ projects: Project[]; summaries: ProjectSummary[] }>('/api/projects'),
   project: (id: string) => req<{ project: Project; activities: Activity[] }>(`/api/projects/${encodeURIComponent(id)}`),
-  createProject: (p: Partial<Project> & { projectPassword?: string }) => req<{ project: Project; activities: Activity[] }>('/api/projects', { method: 'POST', json: p }),
+  createProject: (p: Partial<Project> & { projectPassword?: string; includePo?: boolean }) => req<{ project: Project; activities: Activity[] }>('/api/projects', { method: 'POST', json: p }),
   // ── Manpower Management (Civil & Site Execution) ──
   manpower: (id: string) => req<ManpowerData>(`/api/projects/${encodeURIComponent(id)}/manpower`),
   saveManpower: (id: string, entries: ManpowerEntry[]) => req<{ saved: MPDaily[] }>(`/api/projects/${encodeURIComponent(id)}/manpower`, { method: 'PUT', json: { entries } }),
@@ -99,6 +99,7 @@ export const api = {
   setProjectPassword: (id: string, json: { newPassword?: string; currentPassword?: string }) =>
     req<{ ok: boolean; locked: boolean }>(`/api/projects/${encodeURIComponent(id)}/password`, { method: 'PUT', json }),
   updateProject: (id: string, p: Partial<Project>) => req<{ project: Project }>(`/api/projects/${encodeURIComponent(id)}`, { method: 'PATCH', json: p }),
+  setPoSection: (id: string, enabled: boolean) => req<{ project: Project; activities: Activity[]; changed: boolean }>(`/api/projects/${encodeURIComponent(id)}/po-section`, { method: 'PUT', json: { enabled } }),
   /** Needs the project's password and the signed declaration. */
   deleteProject: (id: string, password: string, declaration: boolean) => req(`/api/projects/${encodeURIComponent(id)}`, { method: 'DELETE', json: { password, declaration } }),
   updateActivities: (id: string, json: { activities?: Partial<Activity>[]; action?: string; deleteIds?: string[] }) =>
