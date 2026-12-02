@@ -251,8 +251,9 @@ export default function ScheduleSheet() {
                 const secEnd = list.map((a) => a.plannedEndDate).sort().pop();
                 return (
                   <Fragment key={g}>
-                    <tr style={{ background: `linear-gradient(90deg, ${color}33, ${color}0d 60%, transparent)` }}>
-                      <td colSpan={13} className="border-b px-3 py-2.5" style={{ borderLeft: `4px solid ${color}`, borderBottomColor: `${color}55` }}>
+                    {/* Section heading: the section colour fills the whole row, edge to edge. */}
+                    <tr style={{ background: `${color}2b` }}>
+                      <td colSpan={100} className="border-b border-t px-3 py-2.5" style={{ background: `${color}2b`, borderLeft: `4px solid ${color}`, borderBottomColor: `${color}80`, borderTopColor: `${color}80` }}>
                         <div className="flex flex-wrap items-center gap-2.5">
                           <button onClick={() => toggle(g)} className="text-slate-300">{isCol ? <ChevronRight className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}</button>
                           <span className="h-3 w-3 rounded-full" style={{ background: color, boxShadow: `0 0 8px ${color}` }} />
