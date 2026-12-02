@@ -350,7 +350,7 @@ function Workspace({ user, storeKind, onLogout, onUser }: { user: SessionUser; s
     }
   };
 
-  const navItems = NAV.filter((n) => allowed(user, n.view) && (SHOW_MARCOM || n.group !== 'MarCom'));
+  const navItems = NAV.filter((n) => allowed(user, n.view) && (SHOW_MARCOM || n.group !== 'MarCom') && (n.view !== 'setup' || user.canEdit)); // view-only accounts cannot create projects
   const current = navItems.find((n) => n.view === view) ?? navItems.find((n) => n.view === 'projects') ?? navItems.find((n) => n.view === 'home') ?? navItems[0];
   const onProjectPage = PROJECT_VIEWS.includes(current.view);
   let body: ReactNode;
@@ -477,9 +477,9 @@ function Workspace({ user, storeKind, onLogout, onUser }: { user: SessionUser; s
                 <span className="hidden sm:inline">{liveStatus === 'live' ? 'Live' : liveStatus === 'polling' ? 'Auto-sync' : liveStatus === 'offline' ? 'Offline' : 'Connecting'}</span>
               </span>
               {onProjectPage && <>
-              <button onClick={save} disabled={!!busy} aria-label="Save" title="Save" className="flex items-center gap-1.5 rounded-lg border border-solar-amber/50 bg-solar-amber/10 px-3 py-1.5 text-sm font-semibold text-solar-gold hover:bg-solar-amber/20">
+              {user.canEdit && <button onClick={save} disabled={!!busy} aria-label="Save" title="Save" className="flex items-center gap-1.5 rounded-lg border border-solar-amber/50 bg-solar-amber/10 px-3 py-1.5 text-sm font-semibold text-solar-gold hover:bg-solar-amber/20">
                 {busy === 'save' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}<span className="hidden sm:inline">Save</span>
-              </button>
+              </button>}
               {user.canExport && (
                 <>
                   <button onClick={() => exportFile('xlsx')} disabled={!!busy} aria-label="Export Excel" title="Export Excel" className="flex items-center gap-1.5 rounded-lg border border-brand-emerald/50 bg-brand-emerald/10 px-3 py-1.5 text-sm font-semibold text-emerald-300 hover:bg-brand-emerald/20">

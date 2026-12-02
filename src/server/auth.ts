@@ -8,7 +8,7 @@ import { announceChange } from './live';
 import { getSetting, setSetting } from './db';
 import { TtlCache } from './resilience';
 import { effectiveAccess, levelOf, MODULES, type Level, type ModuleKey } from '@/lib/access';
-import { canSignIn } from '@/lib/types';
+import { canSignIn, isViewOnly } from '@/lib/types';
 
 export const COOKIE = 'swelect_session';
 const MAX_AGE = 60 * 60 * 12; // 12 hours
@@ -56,9 +56,10 @@ export function setSessionCookie(res: NextResponse, userId: string) {
 }
 
 export function toSessionUser(u: UserRecord): SessionUser {
+  const view = isViewOnly(u); // management: sees everything, changes nothing
   return {
-    id: u.id, email: u.email, name: u.name, department: u.department, role: u.role,
-    canEdit: u.canEdit, canExport: u.canExport, canApprove: u.canApprove, mustChangePassword: !!u.mustChangePassword,
+    id: u.id, email: u.email, name: u.name, department: u.department, role: view ? 'Viewer' : u.role,
+    canEdit: u.canEdit && !view, canExport: u.canExport, canApprove: u.canApprove && !view, mustChangePassword: view ? false : !!u.mustChangePassword,
   };
 }
 
@@ -126,11 +127,22 @@ export function ok(data: unknown, status = 200) {
 }
 
 /** Wraps a route handler: JSON errors, no caching. */
+/** Writes that do not change any data (sign in, opening a project, refreshing the news feed). */
+const READ_ONLY_POSTS = [/^\/api\/auth\/(login|logout|google)$/, /^\/api\/projects\/[^/]+\/unlock$/, /^\/api\/news$/];
+/** A view-only account (management) can never change data: every other write is refused here, for every route. */
+async function blockViewOnlyWrites(req: unknown) {
+  if (!(req instanceof Request) || req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return;
+  if (READ_ONLY_POSTS.some((r) => r.test(new URL(req.url).pathname))) return;
+  const u = await currentUser().catch(() => null);
+  if (u && isViewOnly(u)) throw new HttpError(403, 'This account can only view. It cannot change any data.');
+}
+
 export function handler<A extends unknown[]>(fn: (...args: A) => Promise<Response>) {
   return async (...args: A): Promise<Response> => {
     const t0 = performance.now();
     const timing = (res: Response) => { res.headers.set('Server-Timing', `app;dur=${(performance.now() - t0).toFixed(1)}`); return res; };
     try {
+      await blockViewOnlyWrites(args[0]);
       const res = await fn(...args);
       res.headers.set('Cache-Control', 'no-store');
       const req = args[0];
