@@ -203,7 +203,7 @@ function DeleteProjectModal({ project, activities, onClose }: { project: Project
     <Modal open onClose={onClose} title={<span className="flex items-center gap-2 text-brand-rose"><Trash2 className="h-4 w-4" />Delete {project.name}</span>}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <p className="rounded-lg border border-brand-rose/40 bg-brand-rose/10 p-3 text-sm text-rose-200">This permanently deletes the project{activities ? ` and its ${activities} activities` : ''}, including all progress. It cannot be undone.</p>
-        <Field label="Project password *"><SecretInput autoFocus value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Enter this project's password" /></Field>
+        <Field label="Project password *"><SecretInput autoFocus value={pw} onValue={setPw} placeholder="Enter this project's password" /></Field>
         <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-dark-600 bg-dark-900 p-3 text-sm text-slate-200">
           <input type="checkbox" className="mt-0.5 h-4 w-4 accent-rose-500" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
           <span><b>Declaration:</b> I, {user.name || user.email}, confirm that I am authorised to delete the project &quot;{project.name}&quot; and understand that its schedule, progress and data will be permanently deleted and cannot be recovered.</span>
@@ -232,8 +232,8 @@ function NewPasswordModal({ title, text, onClose, onSubmit }: { title: string; t
     <Modal open onClose={onClose} title={title}>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); go(); }}>
         <p className="text-sm text-slate-400">{text}</p>
-        <Field label="Project password *" hint="Any password you choose"><SecretInput autoFocus value={np} onChange={(e) => setNp(e.target.value)} /></Field>
-        <Field label="Confirm project password *"><SecretInput value={np2} onChange={(e) => setNp2(e.target.value)} /></Field>
+        <Field label="Project password *" hint="Any password you choose"><SecretInput autoFocus value={np} onValue={setNp} /></Field>
+        <Field label="Confirm project password *"><SecretInput value={np2} onValue={setNp2} /></Field>
         {err && <p className="text-sm text-brand-rose">{err}</p>}
         <div className="flex justify-end gap-2 pt-1">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
@@ -269,7 +269,7 @@ function UnlockModal({ project, onClose, onOpened }: { project: Project; onClose
     <Modal open onClose={onClose} title={<span className="flex items-center gap-2"><Lock className="h-4 w-4 text-solar-gold" />Open {project.name}</span>}>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <p className="text-sm text-slate-400">This project is password protected. Enter its password to open it.</p>
-        <Field label="Project password"><SecretInput autoFocus value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Enter project password" /></Field>
+        <Field label="Project password"><SecretInput autoFocus value={pw} onValue={setPw} placeholder="Enter project password" /></Field>
         {err && <p className="text-sm text-brand-rose">{err}</p>}
         <div className="flex justify-end gap-2 pt-1">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
@@ -313,9 +313,9 @@ export function ProjectPasswordModal({ project, onClose }: { project: Project; o
         <p className="rounded-lg bg-solar-amber/10 p-3 text-sm text-solar-gold">{has
           ? 'Every project must have a password. Enter a new one to change it.'
           : 'Once a password is set, anyone opening this project is asked for it first. Its schedule, progress and history stay hidden until it is entered.'}</p>
-        {needCurrent && <Field label="Current project password"><SecretInput value={cur} onChange={(e) => setCur(e.target.value)} /></Field>}
-        <Field label={has ? 'New project password' : 'Project password'} hint="Any password you choose"><SecretInput value={np} onChange={(e) => setNp(e.target.value)} /></Field>
-        <Field label="Confirm project password"><SecretInput value={np2} onChange={(e) => setNp2(e.target.value)} /></Field>
+        {needCurrent && <Field label="Current project password"><SecretInput value={cur} onValue={setCur} /></Field>}
+        <Field label={has ? 'New project password' : 'Project password'} hint="Any password you choose"><SecretInput value={np} onValue={setNp} /></Field>
+        <Field label="Confirm project password"><SecretInput value={np2} onValue={setNp2} /></Field>
         {err && <p className="text-sm text-brand-rose">{err}</p>}
         <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
@@ -575,10 +575,10 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
       {!project && (
         <div className="grid gap-3 md:grid-cols-2">
           <label className="block"><Lbl>Project Password *</Lbl>
-            <SecretInput className="w-full" required value={projectPassword} onChange={(e) => setProjectPassword(e.target.value)} placeholder="Any password you choose" />
+            <SecretInput className="w-full" required value={projectPassword} onValue={setProjectPassword} placeholder="Any password you choose" />
           </label>
           <label className="block"><Lbl>Confirm Project Password *</Lbl>
-            <SecretInput className="w-full" required value={projectPassword2} onChange={(e) => setProjectPassword2(e.target.value)} placeholder="Type it again" />
+            <SecretInput className="w-full" required value={projectPassword2} onValue={setProjectPassword2} placeholder="Type it again" />
           </label>
           <span className="block text-[11px] text-slate-500 md:col-span-2">Required. Anyone opening this project must enter this password first. You can change it later with the key button on the project card.</span>
         </div>

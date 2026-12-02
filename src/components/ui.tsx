@@ -1,7 +1,7 @@
 'use client';
 import clsx from 'clsx';
 import { X, Loader2 } from 'lucide-react';
-import { useEffect, useState, type ReactNode, type ButtonHTMLAttributes, type InputHTMLAttributes, type SelectHTMLAttributes } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes, type InputHTMLAttributes, type SelectHTMLAttributes } from 'react';
 
 export const C = {
   amber: '#10b981',
@@ -72,33 +72,58 @@ export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={clsx(inputCls, !/\bw-/.test(props.className ?? '') && 'w-full', props.className)} />;
 }
 /**
- * Project password box: always starts empty, the browser does not fill in a saved password and does not
- * offer to save what is typed. Characters are shown as dots. (Browsers ignore autocomplete="off" on real
- * password fields, so this is a masked text field; where masking is not supported it falls back to a
- * read-only-until-focused password field.)
+ * Project password box. It always starts empty, shows only dots while typing, and the browser never sees
+ * the password: the box itself holds just "•" characters and the real text is kept in the app. So the
+ * browser cannot fill in a saved password and does not offer to save one.
  */
-export function SecretInput({ className, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'name' | 'autoComplete'>) {
-  const [masked, setMasked] = useState(false);
-  const [locked, setLocked] = useState(true);
+const DOT = '\u2022';
+export function SecretInput({ value, onValue, className, onKeyDown, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'name' | 'autoComplete' | 'value' | 'onChange' | 'defaultValue'> & { value: string; onValue: (v: string) => void }) {
   const [name] = useState(() => `pp-${Math.random().toString(36).slice(2, 10)}`);
-  useEffect(() => { setMasked(typeof CSS !== 'undefined' && CSS.supports('-webkit-text-security', 'disc')); }, []);
+  // Browsers with CSS dot masking keep the text in the box (phone keyboards work normally); others get a
+  // box that only ever holds dots. Neither is a browser password field, so nothing is filled in or saved.
+  const [css, setCss] = useState(false);
+  useEffect(() => { setCss(typeof CSS !== 'undefined' && CSS.supports('-webkit-text-security', 'disc')); }, []);
+  const ref = useRef<HTMLInputElement>(null);
+  const caret = useRef<number | null>(null);
+  useEffect(() => {
+    if (caret.current != null && ref.current && document.activeElement === ref.current) ref.current.setSelectionRange(caret.current, caret.current);
+    caret.current = null;
+  });
   return (
     <input
       {...props}
-      type={masked ? 'text' : 'password'}
+      ref={ref}
+      type="text"
       name={name}
-      autoComplete={masked ? 'off' : 'new-password'}
+      autoComplete="off"
       autoCorrect="off"
       autoCapitalize="off"
       spellCheck={false}
+      inputMode="text"
       data-lpignore="true"
       data-1p-ignore="true"
       data-bwignore="true"
       data-form-type="other"
-      readOnly={!masked && locked ? true : props.readOnly}
-      onFocus={(e) => { setLocked(false); props.onFocus?.(e); }}
-      style={{ ...(masked ? ({ WebkitTextSecurity: 'disc' } as Record<string, string>) : {}), ...props.style }}
-      className={clsx(inputCls, !/\bw-/.test(className ?? '') && 'w-full', className)}
+      value={css ? value : DOT.repeat(value.length)}
+      style={css ? ({ ...props.style, WebkitTextSecurity: 'disc' } as Record<string, string>) : props.style}
+      onKeyDown={onKeyDown}
+      onCopy={(e) => e.preventDefault()}
+      onCut={(e) => e.preventDefault()}
+      onChange={(e) => {
+        if (css) { onValue(e.target.value); return; }
+        const shown = e.target.value;
+        const at = e.target.selectionStart ?? shown.length;
+        const kept = [...shown].filter((c) => c === DOT).length;
+        const first = [...shown].findIndex((c) => c !== DOT);
+        const typed = [...shown].filter((c) => c !== DOT).join('');
+        const removed = value.length - kept;
+        let next: string;
+        if (typed) next = value.slice(0, first) + typed + value.slice(first + Math.max(0, removed));
+        else next = value.slice(0, at) + value.slice(at + Math.max(0, removed));
+        caret.current = typed ? first + typed.length : at;
+        onValue(next);
+      }}
+      className={clsx(inputCls, 'tracking-wider', !/\bw-/.test(className ?? '') && 'w-full', className)}
     />
   );
 }
