@@ -1,7 +1,7 @@
 'use client';
 import clsx from 'clsx';
 import { X, Loader2 } from 'lucide-react';
-import { useEffect, type ReactNode, type ButtonHTMLAttributes, type InputHTMLAttributes, type SelectHTMLAttributes } from 'react';
+import { useEffect, useState, type ReactNode, type ButtonHTMLAttributes, type InputHTMLAttributes, type SelectHTMLAttributes } from 'react';
 
 export const C = {
   amber: '#10b981',
@@ -70,6 +70,37 @@ export const inputCls = 'rounded-lg border border-dark-600 bg-dark-900 px-3 py-2
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={clsx(inputCls, !/\bw-/.test(props.className ?? '') && 'w-full', props.className)} />;
+}
+/**
+ * Project password box: always starts empty, the browser does not fill in a saved password and does not
+ * offer to save what is typed. Characters are shown as dots. (Browsers ignore autocomplete="off" on real
+ * password fields, so this is a masked text field; where masking is not supported it falls back to a
+ * read-only-until-focused password field.)
+ */
+export function SecretInput({ className, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'name' | 'autoComplete'>) {
+  const [masked, setMasked] = useState(false);
+  const [locked, setLocked] = useState(true);
+  const [name] = useState(() => `pp-${Math.random().toString(36).slice(2, 10)}`);
+  useEffect(() => { setMasked(typeof CSS !== 'undefined' && CSS.supports('-webkit-text-security', 'disc')); }, []);
+  return (
+    <input
+      {...props}
+      type={masked ? 'text' : 'password'}
+      name={name}
+      autoComplete={masked ? 'off' : 'new-password'}
+      autoCorrect="off"
+      autoCapitalize="off"
+      spellCheck={false}
+      data-lpignore="true"
+      data-1p-ignore="true"
+      data-bwignore="true"
+      data-form-type="other"
+      readOnly={!masked && locked ? true : props.readOnly}
+      onFocus={(e) => { setLocked(false); props.onFocus?.(e); }}
+      style={{ ...(masked ? ({ WebkitTextSecurity: 'disc' } as Record<string, string>) : {}), ...props.style }}
+      className={clsx(inputCls, !/\bw-/.test(className ?? '') && 'w-full', className)}
+    />
+  );
 }
 export function Select({ children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
