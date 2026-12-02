@@ -1,7 +1,7 @@
 'use client';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { Upload, Download, Save, Wand2, Lock, Plus, Search, PauseCircle, Trash2, ChevronDown, ChevronRight, Pencil, Columns3, CheckCircle2, Undo2, FileDown, LayoutGrid } from 'lucide-react';
+import { Upload, Download, Save, Lock, Plus, Search, PauseCircle, Trash2, ChevronDown, ChevronRight, Pencil, Columns3, CheckCircle2, Undo2, FileDown, LayoutGrid } from 'lucide-react';
 import { useApp } from '../AppShell';
 import { Card, Button, C, DEPT_COLORS, SERIES, Select, Input, Modal, Field, StatusBadge } from '../ui';
 import { VBars } from '../charts';
@@ -217,7 +217,6 @@ export default function ScheduleSheet() {
         ) : <span className="flex items-center gap-1.5 rounded-lg border border-dark-600 px-3 py-2 text-sm text-slate-400"><Save className="h-4 w-4" />Saved</span>}
         {canEdit && (
           <div className="ml-auto flex gap-2">
-            <Button variant="ghost" size="sm" loading={busy === 'resched'} onClick={() => confirm('Re-plan all planned dates from the activity logic and current durations? Baseline is kept.') && run('resched', () => api.updateActivities(project!.id, { action: 'reschedule' }), 'Schedule re-planned')}><Wand2 className="h-3.5 w-3.5" />Re-plan from logic</Button>
             {(user.role === 'Admin' || user.canApprove) && <Button variant="ghost" size="sm" loading={busy === 'base'} onClick={() => confirm('Set the baseline equal to the current plan?') && run('base', () => api.updateActivities(project!.id, { action: 'rebaseline' }), 'Baseline updated')}><Lock className="h-3.5 w-3.5" />Re-baseline</Button>}
           </div>
         )}

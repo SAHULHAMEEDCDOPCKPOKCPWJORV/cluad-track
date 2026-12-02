@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { Activity, AuditLog, Project, SessionUser } from '@/lib/types';
 import { WorkCalendar, addDays, diffDays, isValidIso, todayIso } from '@/lib/calendar';
 import { CUSTOM_SECTION, PO_SECTION, PO_SPAN_DAYS, templateActivities } from '@/lib/master';
-import { activityKey, analyzeProject, computeWeights, forwardSchedule, generateFromMaster, withDerivedFields } from '@/lib/schedule';
+import { activityKey, analyzeProject, computeWeights, generateFromMaster, withDerivedFields } from '@/lib/schedule';
 import { getStore, HttpError } from './store';
 import { audit } from './auth';
 import { canSeeActivity, hasFullAccess } from '@/lib/access';
@@ -319,12 +319,8 @@ export async function updateActivities(
     for (const d of deleteIds) logs.push(audit(u, { action: 'ACTIVITY_DELETED', projectId, projectName: project.name, activityId: d, activityName: byId.get(d)!.activityName }));
   }
 
-  if (action === 'reschedule') {
-    const before = new Map(list.map((a) => [a.activityId, a.plannedStartDate + a.plannedEndDate]));
-    list = forwardSchedule(list, cal, project.plannedStartDate);
-    for (const a of list) if (before.get(a.activityId) !== a.plannedStartDate + a.plannedEndDate) touched.add(a.activityId);
-    logs.push(audit(u, { action: 'RESCHEDULED', projectId, projectName: project.name, newValue: `${touched.size} activities re-planned from logic` }));
-  }
+  // "Re-plan from logic" was removed: it rewrote every planned date from the logic links.
+  if (action === 'reschedule') throw new HttpError(400, 'Re-plan from logic is no longer available. Change planned dates in the Master Schedule or Project Setup.');
   if (action === 'rebaseline') {
     if (u.role !== 'Admin' && !u.canApprove) throw new HttpError(403, 'Only approvers can re-baseline');
     list = list.map((a) => ({ ...a, baselineStartDate: a.plannedStartDate, baselineEndDate: a.plannedEndDate }));
