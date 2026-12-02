@@ -87,19 +87,19 @@ const tileRows = [PROGRESS_TILES.map(byLabel), tiles.filter((t) => !PROGRESS_TIL
 return (
 <div className="space-y-5">
 <PageHeader title="Project Dashboard" badge={`${project!.capacityMw} MW • ${k.total} Work Packages`} subtitle={[project!.name, [project!.village, project!.district, project!.state].filter(Boolean).join(', '), `${fmt(project!.plannedStartDate)} to ${fmt(project!.plannedEndDate)}`].filter(Boolean).join(' • ')} />
-{/* Health hero */}
-<div className="grid gap-4 md:grid-cols-3">
-<div className="relative overflow-hidden rounded-xl border border-dark-700 bg-gradient-to-br from-dark-800 via-dark-850 to-dark-900 p-5">
+{/* Health hero: compact row of three cards (health full width on phones, gauges side by side) */}
+<div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
+<div className="relative overflow-hidden rounded-xl border border-dark-700 bg-gradient-to-br from-dark-800 via-dark-850 to-dark-900 p-4 col-span-2 md:col-span-1">
 <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full blur-3xl" style={{ background: `${healthColor}33` }} />
 <p className="text-xs uppercase tracking-widest text-slate-400">Project health</p>
-<p className="mt-2 text-3xl font-bold" style={{ color: healthColor }}>{health}</p>
-<p className="mt-2 text-sm text-slate-300">{project!.capacityMw} MW · {project!.projectType}</p>
+<p className="mt-1 text-2xl font-bold" style={{ color: healthColor }}>{health}</p>
+<p className="mt-1 text-sm text-slate-300">{project!.capacityMw} MW · {project!.projectType}</p>
 <p className="text-xs text-slate-400">Data date {fmt(m.today)}</p>
-<div className="mt-4"><Sparkline values={spark} color={healthColor} /></div>
+<div className="mt-3"><Sparkline values={spark} color={healthColor} /></div>
 <p className="text-[10px] uppercase tracking-wide text-slate-500">Actual progress trend</p>
 </div>
-<Card className="xl:col-span-1" bodyClass="p-3"><Gauge value={sc.actualToday} label="Physical progress %" color={C.amber} /></Card>
-<Card className="xl:col-span-1" bodyClass="p-3"><Gauge value={(k.completed / (k.total || 1)) * 100} display={`${k.completed}/${k.total}`} label="Activities complete" color={C.emerald} /></Card>
+<Card className="xl:col-span-1" bodyClass="flex h-full items-center justify-center p-3"><Gauge maxWidth={200} value={sc.actualToday} label="Physical progress %" color={C.amber} /></Card>
+<Card className="xl:col-span-1" bodyClass="flex h-full items-center justify-center p-3"><Gauge maxWidth={200} value={(k.completed / (k.total || 1)) * 100} display={`${k.completed}/${k.total}`} label="Activities complete" color={C.emerald} /></Card>
 </div>
 
 {/* KPI tiles: progress row, then activity status row; each row fills the width */}
@@ -133,6 +133,7 @@ return (
 {' '}Enter actual start/end dates and progress % in <b>Master Schedule</b> and the forecast will update automatically.
 </div>
 )}
+{/* Overall S-curve */}
 <div className="grid gap-4 xl:grid-cols-3">
 <div className="xl:col-span-2">
 <SCurvePanel plannedPct={sc.plannedToday} curve={sc.points} today={m.today} baseline={sc.baselineTarget} forecast={sc.forecastDate} actualPct={sc.actualToday} height={300} />
@@ -156,6 +157,54 @@ data={(['Completed', 'In Progress', 'Not Started', 'Delayed', 'On Hold'] as cons
 </Card>
 </div>
 
+{/* Section-wise S-curves */}
+<div>
+<div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+<h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-slate-300">{groupBy === 'department' ? 'Department-wise' : 'Section-wise'} Individual S-Curves <span className="rounded bg-dark-700 px-2 py-0.5 font-mono text-[10px] normal-case text-slate-400">{sectionCurves.length} curves · {activities.length} activities · planned vs actual vs forecast</span></h2>
+<div className="flex flex-wrap gap-2">
+<div className="flex rounded-lg border border-dark-600 bg-dark-900 p-1 text-xs">
+{(['week', 'month'] as const).map((k) => (
+<button key={k} onClick={() => setCurveMode(k)} className={`rounded-md px-3 py-1 font-semibold ${curveMode === k ? 'bg-brand-blue text-white' : 'text-slate-400 hover:text-white'}`}>{k === 'month' ? 'Monthly' : 'Weekly'}</button>
+))}
+</div>
+</div>
+</div>
+<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+{sectionCurves.map(({ s, r, curve, color }, i) => {
+const rs = { spi: r.spi ?? 1, spiValid: r.spi != null };
+return (
+<div key={s.key} className="sw-rise" style={{ ['--i' as string]: i }}>
+<SCurvePanel compact mode={curveMode} curve={curve} today={m.today} baseline={r.baselineTarget} forecast={r.forecastDate} actualPct={r.actualToday} plannedPct={r.plannedToday} height={210} accent={color}
+title={<><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[11px] font-bold !text-slate-950" style={{ background: color }}>{i + 1}</span><span className="truncate" style={{ color }} title={s.key}>{s.key}</span></>}
+badge={<span className="ml-1 shrink-0"><Badge color={!rs.spiValid ? C.slate : rs.spi >= 0.95 ? C.emerald : rs.spi >= 0.85 ? C.amber : C.rose}>SPI {fmtSpi(rs)}</Badge></span>} />
+</div>
+);
+})}
+</div>
+</div>
+
+{/* Section progress */}
+<Card title="Section Progress" subtitle="Actual vs planned to date, with white tick at planned">
+<div className="grid gap-x-8 gap-y-3 md:grid-cols-2">
+{m.sections.map((s) => {
+const color = !s.spiValid ? C.slate : s.spi >= 0.95 ? C.emerald : s.spi >= 0.85 ? C.amber : C.rose;
+return (
+<div key={s.key}>
+<div className="mb-1 flex items-center justify-between text-xs">
+<span className="truncate text-slate-200">{s.key}</span>
+<span className="font-mono text-slate-400"><span style={{ color }}>{s.actual.toFixed(2)}%</span> / {s.planned.toFixed(2)}% · SPI {fmtSpi(s)}</span>
+</div>
+<div className="relative h-3 overflow-hidden rounded-full bg-dark-700">
+<div className="sw-grow absolute h-full rounded-full bg-brand-cyan/30" style={{ width: `${s.planned}%` }} />
+<div className="sw-grow absolute h-full rounded-full" style={{ width: `${s.actual}%`, background: color, ['--i' as string]: 2 }} />
+</div>
+</div>
+);
+})}
+</div>
+</Card>
+
+{/* Weekly / monthly progress analysis */}
 <div>
 <Card title={period === 'week' ? 'Weekly Progress Analysis' : 'Monthly Progress Analysis'} subtitle={period === 'week' ? 'Planned vs achieved % earned per week (week ending Sunday) · last 16 + next 8 weeks' : 'Planned vs achieved % earned per month, with cumulative totals'}
 right={<div className="flex rounded-lg border border-dark-600 bg-dark-900 p-1 text-xs">{(['week', 'month'] as const).map((k2) => <button key={k2} onClick={() => setPeriod(k2)} className={`rounded-md px-3 py-1 font-semibold ${period === k2 ? 'bg-brand-blue text-white' : 'text-slate-400 hover:text-white'}`}>{k2 === 'week' ? 'Weekly' : 'Monthly'}</button>)}</div>}>
@@ -183,57 +232,14 @@ return (
 </Card>
 </div>
 
-<Card title="Section Progress" subtitle="Actual vs planned to date, with white tick at planned">
-<div className="grid gap-x-8 gap-y-3 md:grid-cols-2">
-{m.sections.map((s) => {
-const color = !s.spiValid ? C.slate : s.spi >= 0.95 ? C.emerald : s.spi >= 0.85 ? C.amber : C.rose;
-return (
-<div key={s.key}>
-<div className="mb-1 flex items-center justify-between text-xs">
-<span className="truncate text-slate-200">{s.key}</span>
-<span className="font-mono text-slate-400"><span style={{ color }}>{s.actual.toFixed(2)}%</span> / {s.planned.toFixed(2)}% · SPI {fmtSpi(s)}</span>
-</div>
-<div className="relative h-3 overflow-hidden rounded-full bg-dark-700">
-<div className="sw-grow absolute h-full rounded-full bg-brand-cyan/30" style={{ width: `${s.planned}%` }} />
-<div className="sw-grow absolute h-full rounded-full" style={{ width: `${s.actual}%`, background: color, ['--i' as string]: 2 }} />
-</div>
-</div>
-);
-})}
-</div>
-</Card>
-
-<div>
-<div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-<h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-slate-300">{groupBy === 'department' ? 'Department-wise' : 'Section-wise'} Individual S-Curves <span className="rounded bg-dark-700 px-2 py-0.5 font-mono text-[10px] normal-case text-slate-400">{sectionCurves.length} curves · {activities.length} activities · planned vs actual vs forecast</span></h2>
-<div className="flex flex-wrap gap-2">
-<div className="flex rounded-lg border border-dark-600 bg-dark-900 p-1 text-xs">
-{(['week', 'month'] as const).map((k) => (
-<button key={k} onClick={() => setCurveMode(k)} className={`rounded-md px-3 py-1 font-semibold ${curveMode === k ? 'bg-brand-blue text-white' : 'text-slate-400 hover:text-white'}`}>{k === 'month' ? 'Monthly' : 'Weekly'}</button>
-))}
-</div>
-</div>
-</div>
-<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-{sectionCurves.map(({ s, r, curve, color }, i) => {
-const rs = { spi: r.spi ?? 1, spiValid: r.spi != null };
-return (
-<div key={s.key} className="sw-rise" style={{ ['--i' as string]: i }}>
-<SCurvePanel compact mode={curveMode} curve={curve} today={m.today} baseline={r.baselineTarget} forecast={r.forecastDate} actualPct={r.actualToday} plannedPct={r.plannedToday} height={210} accent={color}
-title={<><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[11px] font-bold !text-slate-950" style={{ background: color }}>{i + 1}</span><span className="truncate" style={{ color }} title={s.key}>{s.key}</span></>}
-badge={<span className="ml-1 shrink-0"><Badge color={!rs.spiValid ? C.slate : rs.spi >= 0.95 ? C.emerald : rs.spi >= 0.85 ? C.amber : C.rose}>SPI {fmtSpi(rs)}</Badge></span>} />
-</div>
-);
-})}
-</div>
-</div>
-
+{/* Section planned vs actual */}
 <div>
 <Card title="Section Planned vs Actual" subtitle="Percent complete by section">
 <HBars data={m.sections.map((s) => ({ name: s.key, Planned: s.planned, Actual: s.actual }))} keys={[{ key: 'Planned', name: 'Planned', color: C.cyan }, { key: 'Actual', name: 'Actual', color: C.amber }]} max={100} />
 </Card>
 </div>
 
+{/* Scoreboard */}
 <Card title="Department Scoreboard">
 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
 {m.depts.map((d) => (

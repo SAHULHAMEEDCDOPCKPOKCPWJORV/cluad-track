@@ -81,7 +81,7 @@ export function Legendish({ items }: { items: { name: string; value: number | st
 }
 
 /** Semicircle gauge (SVG). */
-export function Gauge({ value, max = 100, label, color = C.amber, size = 180, display }: { value: number; max?: number; label?: string; color?: string; size?: number; display?: string }) {
+export function Gauge({ value, max = 100, label, color = C.amber, size = 180, display, maxWidth }: { value: number; max?: number; label?: string; color?: string; size?: number; display?: string; /** caps the drawn width (px) so the gauge stays small on wide cards */ maxWidth?: number }) {
   const animated = useAnimatedNumber(value);
   const v = Math.max(0, Math.min(max, animated));
   const r = size / 2 - 14;
@@ -92,7 +92,7 @@ export function Gauge({ value, max = 100, label, color = C.amber, size = 180, di
     return `${cx + r * Math.cos(a)} ${cy - r * Math.sin(a)}`;
   };
   return (
-    <svg width="100%" viewBox={`0 0 ${size} ${size / 2 + 26}`} className="block">
+    <svg width="100%" viewBox={`0 0 ${size} ${size / 2 + 26}`} className="mx-auto block" style={maxWidth ? { maxWidth } : undefined}>
       <path d={`M ${arc(0)} A ${r} ${r} 0 0 1 ${arc(1)}`} stroke={C.grid} strokeWidth={14} fill="none" strokeLinecap="round" />
       <path d={`M ${arc(0)} A ${r} ${r} 0 0 1 ${arc(v / max)}`} stroke={color} strokeWidth={14} fill="none" strokeLinecap="round" />
       <text x={cx} y={cy - 6} textAnchor="middle" className="fill-white" style={{ fontSize: size / 6, fontWeight: 700 }}>
