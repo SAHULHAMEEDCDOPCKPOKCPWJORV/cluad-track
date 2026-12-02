@@ -84,8 +84,9 @@ export const useApp = () => {
 
 type NavItem = { view: View; label: string; icon: ReactNode; needsProject?: boolean; group: string };
 const NAV: NavItem[] = [
+  // Above the Planning & Scheduling heading (no group heading of its own).
+  { view: 'setup', label: 'Create New Project', icon: <SlidersHorizontal className="h-[18px] w-[18px]" />, group: '' },
   { view: 'projects', label: 'Project Storage', icon: <FolderOpen className="h-[18px] w-[18px]" />, group: 'Planning & Scheduling' },
-  { view: 'setup', label: 'Create New Project', icon: <SlidersHorizontal className="h-[18px] w-[18px]" />, group: 'Planning & Scheduling' },
   { view: 'schedule', label: 'Master Schedule', icon: <FileSpreadsheet className="h-[18px] w-[18px]" />, needsProject: true, group: 'Planning & Scheduling' },
   { view: 'gantt', label: 'Gantt Chart', icon: <GanttChartSquare className="h-[18px] w-[18px]" />, needsProject: true, group: 'Planning & Scheduling' },
   { view: 'dashboard', label: 'Project Dashboard', icon: <LayoutGrid className="h-[18px] w-[18px]" />, needsProject: true, group: 'Planning & Scheduling' },
