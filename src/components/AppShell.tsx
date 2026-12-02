@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
 import {
-  LayoutGrid, GanttChartSquare, FileSpreadsheet, AlertCircle, BrainCircuit, FolderOpen, CalendarDays, History, Users, LogOut, KeyRound, Menu,
+  LayoutGrid, GanttChartSquare, FileSpreadsheet, AlertCircle, BrainCircuit, FolderOpen, CalendarDays, History, Users, LogOut, KeyRound, Menu, PanelLeftClose, PanelLeftOpen,
   CheckCircle2, XCircle, Lock, SlidersHorizontal, Zap, Cloud, Save, FileText, Loader2, Home, HardHat, Newspaper, ShieldCheck, BarChart3, Users2, Plug, UserCog,
 } from 'lucide-react';
 import { api, ApiError, type LiveChange, type ProjectSummary } from '@/lib/api';
@@ -164,6 +164,10 @@ function Workspace({ user, storeKind, onLogout, onUser }: { user: SessionUser; s
   const [loading, setLoading] = useState(true);
   const [toasts, setToasts] = useState<{ id: number; msg: string; kind: 'ok' | 'err' }[]>([]);
   const [navOpen, setNavOpen] = useState(false);
+  // Computer screens: the sidebar can be collapsed to a narrow icon strip (remembered on this device).
+  const [mini, setMini] = useState(false);
+  useEffect(() => { try { setMini(localStorage.getItem('swelect.sidebar') === 'mini'); } catch { /* storage unavailable */ } }, []);
+  const toggleMini = () => setMini((m) => { const n = !m; try { localStorage.setItem('swelect.sidebar', n ? 'mini' : 'full'); } catch { /* ignore */ } return n; });
   const [pwOpen, setPwOpen] = useState(user.mustChangePassword);
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [syncErr, setSyncErr] = useState(false);
@@ -372,9 +376,19 @@ function Workspace({ user, storeKind, onLogout, onUser }: { user: SessionUser; s
       <div className="min-h-screen bg-dark-950 text-slate-200">
         <div className="fixed inset-x-0 top-0 z-50 h-1 bg-gradient-to-r from-blue-700 via-blue-500 to-blue-700" />
         {/* Sidebar */}
-        <aside className={clsx('fixed inset-y-0 left-0 z-40 mt-1 flex w-72 flex-col border-r border-dark-700 bg-[#0a0e16] transition-transform lg:translate-x-0', navOpen ? 'translate-x-0' : '-translate-x-full')}>
-          <div className="border-b border-dark-700 px-5 pb-4 pt-5">
-            <SidebarLogo />
+        <aside className={clsx('fixed inset-y-0 left-0 z-40 mt-1 flex w-72 flex-col border-r border-dark-700 bg-[#0a0e16] transition-[transform,width] lg:translate-x-0', navOpen ? 'translate-x-0' : '-translate-x-full', mini && 'lg:w-[76px]')}>
+          {mini && (
+            <div className="hidden flex-col items-center gap-2 border-b border-dark-700 px-2 pb-3 pt-4 lg:flex">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-white" title="swelect"><div style={{ width: 27, overflow: 'hidden' }}><img src="/swelect-logo.png" alt="swelect" style={{ height: 30, width: 'auto', maxWidth: 'none', display: 'block' }} /></div></div>
+              <button onClick={toggleMini} title="Show the full menu" aria-label="Show the full menu" className="rounded-lg p-1.5 text-slate-300 hover:bg-dark-800 hover:text-white"><PanelLeftOpen className="h-5 w-5" /></button>
+            </div>
+          )}
+          <div className={clsx('border-b border-dark-700 px-5 pb-4 pt-5', mini && 'lg:hidden')}>
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1"><SidebarLogo /></div>
+              <button onClick={toggleMini} title="Collapse the menu (more room for the page)" aria-label="Collapse the menu" className="hidden rounded-lg p-1.5 text-slate-400 hover:bg-dark-800 hover:text-white lg:block"><PanelLeftClose className="h-5 w-5" /></button>
+            </div>
             <div className="mt-3 flex items-center justify-between">
               <span className="font-mono text-[11px] font-bold tracking-[0.15em] text-solar-gold">SWELECT WORKSPACE</span>
               <span className="h-2 w-2 rounded-full bg-brand-emerald" />
@@ -382,7 +396,7 @@ function Workspace({ user, storeKind, onLogout, onUser }: { user: SessionUser; s
             <div className="font-mono text-[11px] text-slate-400">{SHOW_MARCOM ? 'Planning & Scheduling · MarCom' : 'Planning & Scheduling'}</div>
           </div>
           {project && onProjectPage && (
-            <div className="mx-4 mt-4 rounded-xl border border-dark-700 bg-dark-900 p-3">
+            <div className={clsx('mx-4 mt-4 rounded-xl border border-dark-700 bg-dark-900 p-3', mini && 'lg:hidden')}>
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase text-slate-400"><Zap className="h-3.5 w-3.5 text-solar-amber" />Active Project</span>
                 <span className="rounded border border-solar-amber/40 bg-solar-amber/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-solar-gold">{project.capacityMw} MW</span>
@@ -392,28 +406,29 @@ function Workspace({ user, storeKind, onLogout, onUser }: { user: SessionUser; s
               {!hasFullAccess(user) && <div className="mt-2 rounded bg-brand-blue/15 px-2 py-1 text-[11px] text-blue-200">View: {user.department} sections only</div>}
             </div>
           )}
-          <nav className="mt-3 flex-1 space-y-0.5 overflow-y-auto px-4 py-2">
+          <nav className={clsx('mt-3 flex-1 space-y-0.5 overflow-y-auto px-4 py-2', mini && 'lg:px-2')}>
             {navItems.map((n, i) => (
               <div key={n.view}>
+              {n.group && n.group !== navItems[i - 1]?.group && mini && <div className={clsx('my-2 hidden border-t lg:block', SECTION_STYLE[n.group] ? 'border-emerald-500/40' : 'border-dark-700')} title={n.group} />}
               {n.group && n.group !== navItems[i - 1]?.group && (SECTION_STYLE[n.group]
-                ? <div className={clsx('mb-1.5 flex items-center gap-2 rounded-lg border px-3 py-2', i > 0 && 'mt-5', SECTION_STYLE[n.group].box)}>
+                ? <div className={clsx('mb-1.5 flex items-center gap-2 rounded-lg border px-3 py-2', i > 0 && 'mt-5', SECTION_STYLE[n.group].box, mini && 'lg:hidden')}>
                     <span className={clsx('h-2 w-2 rounded-full', SECTION_STYLE[n.group].dot)} />
                     <span className={clsx('text-[11px] font-bold uppercase tracking-[0.12em]', SECTION_STYLE[n.group].text)}>{n.group}</span>
                   </div>
-                : <div className="mt-5 border-t border-dark-700 px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{n.group}</div>)}
-              <button onClick={() => setView(n.view)}
-                className={clsx('flex w-full items-center gap-3 rounded-lg border-l-2 px-3 py-2 text-[14px] transition', view === n.view ? 'border-solar-amber bg-gradient-to-r from-solar-amber/20 to-transparent font-semibold text-solar-gold' : 'border-transparent text-slate-200 hover:bg-dark-800')}>
+                : <div className={clsx('mt-5 border-t border-dark-700 px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-500', mini && 'lg:hidden')}>{n.group}</div>)}
+              <button onClick={() => setView(n.view)} title={mini ? n.label : undefined} aria-label={n.label}
+                className={clsx('flex w-full items-center gap-3 rounded-lg border-l-2 px-3 py-2 text-[14px] transition', mini && 'lg:justify-center lg:px-0', view === n.view ? 'border-solar-amber bg-gradient-to-r from-solar-amber/20 to-transparent font-semibold text-solar-gold' : 'border-transparent text-slate-200 hover:bg-dark-800')}>
                 {n.icon}
-                <span className="flex-1 text-left">{n.label}</span>
-                {badges[n.view] && <span className="rounded bg-dark-700 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">{badges[n.view]}</span>}
+                <span className={clsx('flex-1 text-left', mini && 'lg:hidden')}>{n.label}</span>
+                {badges[n.view] && <span className={clsx('rounded bg-dark-700 px-1.5 py-0.5 font-mono text-[10px] text-slate-300', mini && 'lg:hidden')}>{badges[n.view]}</span>}
               </button>
               </div>
             ))}
           </nav>
-          <div className="border-t border-dark-700 p-4">
-            <div className="flex items-center gap-3 rounded-xl border border-dark-700 bg-dark-900 p-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-solar-amber/20 text-xs font-extrabold text-solar-gold">{user.department}</div>
-              <div className="min-w-0 flex-1">
+          <div className={clsx('border-t border-dark-700 p-4', mini && 'lg:px-2')}>
+            <div className={clsx('flex items-center gap-3 rounded-xl border border-dark-700 bg-dark-900 p-3', mini && 'lg:flex-col lg:gap-2 lg:px-1')}>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-solar-amber/20 text-xs font-extrabold text-solar-gold" title={user.email}>{user.department}</div>
+              <div className={clsx('min-w-0 flex-1', mini && 'lg:hidden')}>
                 <div className="truncate text-sm font-semibold text-white">{DEPARTMENT_NAMES[user.department as Department] ?? user.name}</div>
                 <div className="truncate text-xs text-slate-400">{user.email}</div>
               </div>
@@ -424,7 +439,7 @@ function Workspace({ user, storeKind, onLogout, onUser }: { user: SessionUser; s
         </aside>
         {navOpen && <div className="fixed inset-0 z-30 bg-black/50 lg:hidden" onClick={() => setNavOpen(false)} />}
 
-        <div className="flex min-w-0 flex-col pt-1 lg:pl-72">
+        <div className={clsx('flex min-w-0 flex-col pt-1 transition-[padding]', mini ? 'lg:pl-[76px]' : 'lg:pl-72')}>
           <header className="sticky top-1 z-20 flex flex-wrap items-center gap-2 border-b border-dark-700 bg-[#0a0e16]/95 px-3 py-2 backdrop-blur sm:gap-2.5 sm:px-4 sm:py-3 lg:px-6">
             <button className="rounded p-1.5 text-slate-300 hover:bg-dark-800 lg:hidden" onClick={() => setNavOpen(true)} aria-label="Menu"><Menu className="h-5 w-5" /></button>
             {/* Phones / small screens only, where the sidebar (with the logo) is hidden. */}
