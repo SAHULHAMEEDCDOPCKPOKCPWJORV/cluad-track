@@ -109,7 +109,8 @@ export const hasPoSection = (acts: Pick<Activity, 'section'>[]) => acts.some((a)
 
 /**
  * Switch the PO section on or off for an existing project.
- *  - On: the 5 PO activities become S.No 1-5 (every other S.No moves down by 5) and are planned to finish just
+ *  - On: the PO section activities (Project Initiation & Planning, 14) become S.No 1-14 (every other S.No moves
+ *    down by 14) and are planned to finish just
  *    before the current schedule starts, so no existing date moves. The project start moves earlier to match.
  *  - Off: the PO activities are removed and S.No closes up. Refused while any PO activity has progress or actual dates.
  * Weightages: the existing weights are scaled so that, with the PO weights, the total stays 100.

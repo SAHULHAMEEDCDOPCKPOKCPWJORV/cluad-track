@@ -12,7 +12,7 @@ import { PROJECT_STATUSES, PROJECT_TYPES } from '@/lib/types';
 import { STATES, UNION_TERRITORIES, DISTRICTS } from '@/lib/locations';
 import { fmt, diffDays, todayIso, isValidIso } from '@/lib/calendar';
 import { generateFromMaster } from '@/lib/schedule';
-import { PO_SECTION, SECTIONS, STANDARD_COUNT, templateActivities } from '@/lib/master';
+import { PO_COUNT, PO_SECTION, SECTIONS, STANDARD_COUNT, templateActivities } from '@/lib/master';
 
 const STATUS_COL: Record<string, string> = { Planning: C.violet, 'In Progress': C.blue, 'On Hold': C.amber, Completed: C.emerald };
 const TYPE_LABEL: Record<string, string> = { 'Solar EPC': 'Solar EPC (Engineering, Procurement & Construction)', 'Solar IPP': 'Solar IPP (Independent Power Producer)' };
@@ -369,9 +369,9 @@ function SectionPlan({ poOn, busy, existing, counts, onToggle }: { poOn: boolean
     <div className="rounded-xl border border-dark-700 bg-dark-950/50 p-4">
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <span className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-solar-gold"><Layers className="h-4 w-4" />Schedule Sections</span>
-        <span className="text-xs text-slate-400">{existing ? 'Sections of this project' : `Every new project gets these ${STANDARD_COUNT} standard activities${poOn ? ' + 5 PO activities' : ''}`}</span>
+        <span className="text-xs text-slate-400">{existing ? 'Sections of this project' : `Every new project gets these ${STANDARD_COUNT} standard activities${poOn ? ` + ${PO_COUNT} PO section activities` : ''}`}</span>
         <label className="ml-auto flex cursor-pointer items-center gap-2 text-sm font-semibold text-white">
-          <span>PO section</span>
+          <span title={`PO section = ${PO_SECTION} (${PO_COUNT} activities)`}>PO section</span>
           <button type="button" role="switch" aria-checked={poOn} aria-label="PO section on or off" disabled={busy} onClick={() => onToggle(!poOn)}
             className={clsx('relative h-6 w-11 rounded-full transition-colors disabled:opacity-50', poOn ? 'bg-brand-emerald' : 'bg-slate-500')}>
             <span className={clsx('absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all', poOn ? 'left-[22px]' : 'left-0.5')} />
@@ -388,7 +388,7 @@ function SectionPlan({ poOn, busy, existing, counts, onToggle }: { poOn: boolean
           </li>
         ))}
       </ol>
-      <p className="mt-2 text-[11px] text-slate-500">PO section OFF: section 1 is Land and Site Development. ON: the PO section becomes section 1, it is planned first, and all S.No and section numbers move down. It counts in the dashboard progress and S-curves.</p>
+      <p className="mt-2 text-[11px] text-slate-500">PO section OFF: section 1 is Land and Site Development. ON: the PO section ({PO_SECTION}, {PO_COUNT} activities) becomes section 1, it is planned first, and all S.No and section numbers move down. It counts in the dashboard progress and S-curves.</p>
     </div>
   );
 }
@@ -416,8 +416,8 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
   const togglePo = async (on: boolean) => {
     if (!project) { setIncludePo(on); return; }
     if (!confirm(on
-      ? 'Add the PO section as section 1? Its 5 activities become S.No 1–5 and every other S.No moves down by 5. They are planned just before the current start, so no existing date changes.'
-      : 'Remove the PO section? Its activities are deleted and S.No closes up. This is refused if any PO activity has progress or actual dates.')) return;
+      ? `Add the PO section (${PO_SECTION}) as section 1? Its ${PO_COUNT} activities become S.No 1–${PO_COUNT} and every other S.No moves down by ${PO_COUNT}. They are planned just before the current start, so no existing date changes.`
+      : `Remove the PO section (${PO_SECTION})? Its activities are deleted and S.No closes up. This is refused if any of them has progress or actual dates.`)) return;
     setBusy(true);
     try {
       await api.setPoSection(project.id, on);

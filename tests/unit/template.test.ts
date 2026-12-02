@@ -31,17 +31,23 @@ test('PO section OFF: 9 sections, 170 activities, section 1 is Land and Site Dev
   assert.ok(!t.some((a) => a.section === PO_SECTION));
 });
 
-test('PO section ON: PO is section 1, then the 9 standard sections; S.No shifts by 5', () => {
+test('PO section ON: Project Initiation & Planning (14) is section 1, then the 9 standard sections; S.No shifts by 14', () => {
   const t = templateActivities(true);
-  assert.equal(t.length, 175);
+  assert.equal(PO_SECTION, 'Project Initiation & Planning');
+  assert.equal(t.length, 184);
   assert.deepEqual(sectionsInOrder(t), [PO_SECTION, ...STANDARD.map(([s]) => s)]);
-  assert.deepEqual(t.slice(0, 5).map((a) => a.sNo), [1, 2, 3, 4, 5]);
-  assert.equal(t[5].name, 'Land identification');
-  assert.equal(t[5].sNo, 6);
-  assert.equal(t[174].sNo, 175);
+  assert.deepEqual(t.slice(0, 14).map((a) => a.sNo), Array.from({ length: 14 }, (_, i) => i + 1));
+  assert.equal(t[0].name, 'Project kick-off & charter approval');
+  assert.equal(t[13].name, 'Planning baseline sign-off');
+  assert.equal(t[13].isMilestone, true);
+  assert.deepEqual(t[13].predecessors, ['PO-05', 'PO-06', 'PO-08', 'PO-10', 'PO-12', 'PO-13']);
+  assert.equal(t[14].name, 'Land identification');
+  assert.equal(t[14].sNo, 15);
+  assert.equal(t[183].sNo, 184);
   // Land starts after the PO section
-  assert.equal(t[5].startDay, PO_SPAN_DAYS);
-  assert.ok(t.slice(0, 5).every((a) => a.finishDay < PO_SPAN_DAYS));
+  assert.equal(PO_SPAN_DAYS, 23);
+  assert.equal(t[14].startDay, PO_SPAN_DAYS);
+  assert.ok(t.slice(0, 14).every((a) => a.finishDay < PO_SPAN_DAYS));
   assert.equal(SECTION_NAMES[0], PO_SECTION);
 });
 
@@ -63,11 +69,11 @@ test('PO on shifts the whole plan after the PO section', () => {
   const off = generateFromMaster('P', '2026-09-01', cal, 'x', false);
   const on = generateFromMaster('P', '2026-09-01', cal, 'x', true);
   const land = (l: typeof on) => l.find((a) => a.activityName === 'Land identification')!;
-  assert.equal(on[0].activityName, 'Customer PO / LOA received');
+  assert.equal(on[0].activityName, 'Project kick-off & charter approval');
   assert.equal(on[0].plannedStartDate, '2026-09-01');
-  assert.equal(land(on).plannedStartDate, '2026-09-12'); // 11 days later
+  assert.equal(land(on).plannedStartDate, '2026-09-24'); // 23 days later
   assert.equal(land(off).plannedStartDate, '2026-09-01');
-  assert.equal(land(on).sNo, 6);
+  assert.equal(land(on).sNo, 15);
 });
 
 test('the template has no project-specific names and every name is unique within its section', () => {

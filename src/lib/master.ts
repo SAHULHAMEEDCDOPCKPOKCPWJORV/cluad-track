@@ -1,8 +1,8 @@
 // SWELECT standard schedule for every new project: the Viruksha section structure.
 //   9 sections, 170 activities, plus an optional PO section (5 activities) placed first when switched on.
-// Line format: "Activity name|planned duration (working days)|start day|finish day[|M]"
+// Line format: "Activity name|planned duration (working days)|start day|finish day[|M][|links]"
 //   - start / finish day: calendar days from the project start (the shape of the Viruksha plan).
-//   - M marks a milestone.
+//   - M marks a milestone; links (optional) are local activity numbers this one follows.
 // Logic links (for forecasting and the critical path) are derived from the dates: each activity follows the
 // latest-finishing earlier activity of its section that ends on or before it starts.
 import type { Department } from './types';
@@ -33,19 +33,32 @@ interface SectionDef {
   items: string[];
 }
 
-/** The optional PO section: when switched on it becomes section 1 and everything else starts after it. */
-export const PO_SECTION = 'PURCHASE ORDER (PO)';
+/**
+ * The optional PO section ("Project Initiation & Planning", 14 activities): when switched on it becomes
+ * section 1 and everything else starts after it.
+ */
+export const PO_SECTION = 'Project Initiation & Planning';
 export const PO_CODE = 'PO';
 
 const SECTION_DEFS: SectionDef[] = [
   {
     code: 'PO', name: PO_SECTION, dept: 'PLAN', optional: true,
+    // 6th field: logic links to earlier activities of this section (local numbers).
     items: [
-      'Customer PO / LOA received|0|0|0|M',
-      'PO review & acceptance|3|0|2',
-      'Advance payment / bank guarantee|7|3|9',
-      'Contract agreement signing|5|3|7',
-      'Project kick-off meeting|1|10|10',
+      'Project kick-off & charter approval|3|0|2||',
+      'Project team mobilisation & RACI matrix|4|3|6||1',
+      'Master schedule (L1/L2) baseline preparation|7|7|13||2',
+      'Budget & cost baseline approval|5|7|11||2',
+      'Risk register & HSE plan|5|14|18||3',
+      'Quality assurance plan (QAP) approval|5|14|18||3',
+      'Procurement strategy & vendor long-list|6|12|17||4',
+      'Contract packaging & tender strategy|5|18|22||7',
+      'Statutory compliance matrix|4|14|17||3',
+      'Financial closure documentation|10|12|21||4',
+      'PMIS & document control setup|4|7|10||2',
+      'Stakeholder & community engagement plan|4|18|21||9',
+      'Progress reporting & MIS framework|3|11|13||11',
+      'Planning baseline sign-off|0|22|22|M|5,6,8,10,12,13',
     ],
   },
   {
@@ -272,7 +285,7 @@ function build() {
   for (const s of SECTION_DEFS) {
     const local: MasterActivity[] = [];
     s.items.forEach((line, i) => {
-      const [name, dur, sd, fd, m] = line.split('|');
+      const [name, dur, sd, fd, m, links] = line.split('|');
       const startDay = Number(sd);
       const finishDay = Math.max(startDay, Number(fd));
       // Follows the latest-finishing earlier activity of the same section that ends on or before this start.
@@ -286,7 +299,7 @@ function build() {
         department: s.dept,
         duration: m === 'M' ? 0 : Number(dur),
         isMilestone: m === 'M',
-        predecessors: before ? [before.activityId] : [],
+        predecessors: links !== undefined ? links.split(',').filter(Boolean).map((n) => `${s.code}-${pad(Number(n))}`) : before ? [before.activityId] : [],
         startDay,
         finishDay,
         optional: !!s.optional,
@@ -297,7 +310,7 @@ function build() {
   }
   // The first Land activity follows the PO section when it is switched on (links to absent activities are ignored).
   const firstLand = activities.find((a) => a.sectionCode === 'LSD');
-  if (firstLand) firstLand.predecessors = ['PO-05'];
+  if (firstLand) firstLand.predecessors = ['PO-14'];
   activities.forEach((a, i) => (a.sNo = i + 1));
   return { sections: SECTION_DEFS.map((s) => ({ code: s.code, name: s.name, department: s.dept, optional: !!s.optional })), activities };
 }
