@@ -76,7 +76,12 @@ export function SCurvePanel({ curve, today, baseline, forecast, actualPct, heigh
             <Line type="monotone" dataKey="planned" name="Planned Baseline %" stroke={BLUE} strokeWidth={2.5} dot={{ r: mode === 'month' ? 4 : 3, fill: BLUE }} isAnimationActive={anim} animationDuration={1200} animationEasing="ease-out" />
             <Line type="monotone" dataKey="actual" name="Actual Earned %" stroke={GREEN} strokeWidth={2.5} dot={{ r: mode === 'month' ? 4 : 3, fill: GREEN }} connectNulls={false} isAnimationActive={anim} animationDuration={1200} animationEasing="ease-out" />
             <Line type="monotone" dataKey="forecast" name="Forecast %" stroke={ORANGE} strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={anim} animationDuration={1200} animationEasing="ease-out" />
-            {plannedEndLabel && <ReferenceLine x={plannedEndLabel} stroke="#f59e0b" strokeWidth={1.5} strokeDasharray="6 3" label={{ value: `Planned End ${fmt(baseline)}`, fill: '#f59e0b', fontSize: 11, fontWeight: 700, position: 'top' }} />}
+            {plannedEndLabel && <ReferenceLine x={plannedEndLabel} stroke="#f59e0b" strokeWidth={1.5} strokeDasharray="6 3" label={(lp: { viewBox?: { x?: number; y?: number } }) => {
+              // Text sits beside the line, on the side with room, so it is never cut off at the chart edge.
+              const right = data.findIndex((p) => p.label === plannedEndLabel) > data.length * 0.6;
+              const x = (lp.viewBox?.x ?? 0) + (right ? -6 : 6), y = (lp.viewBox?.y ?? 0) - 8;
+              return <text x={x} y={y} textAnchor={right ? 'end' : 'start'} fill="#f59e0b" fontSize={11} fontWeight={700}>{`Planned COD ${fmt(baseline)}`}</text>;
+            }} />}
             {todayLabel && <ReferenceLine x={todayLabel} stroke="#34d399" strokeDasharray="2 3" label={{ value: 'Today', fill: '#34d399', fontSize: 11, position: 'insideTopRight' }} />}
           </ComposedChart>
         </ResponsiveContainer>
