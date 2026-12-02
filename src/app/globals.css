@@ -192,3 +192,8 @@ html:not(.light) [style^='color: rgb(100, 116, 139)'], html:not(.light) [style*=
 /* Holiday Calendar: busy days (strong cyan) get dark numbers. */
 .cal-xheavy { color: #0b1220 !important; font-weight: 700; }
 html.light .cal-heavy { color: #0b1220 !important; font-weight: 700; }
+/* Section colours: deeper shades on white in Light mode. */
+html.light [style^='color: rgb(236, 72, 153)']:not(.login-hero *), html.light [style*='; color: rgb(236, 72, 153)']:not(.login-hero *) { color: #be185d !important; }
+html.light [style^='color: rgb(217, 70, 239)']:not(.login-hero *), html.light [style*='; color: rgb(217, 70, 239)']:not(.login-hero *) { color: #a21caf !important; }
+html.light [style^='color: rgb(99, 102, 241)']:not(.login-hero *), html.light [style*='; color: rgb(99, 102, 241)']:not(.login-hero *) { color: #4338ca !important; }
+html.light [style^='color: rgb(34, 197, 94)']:not(.login-hero *), html.light [style*='; color: rgb(34, 197, 94)']:not(.login-hero *) { color: #15803d !important; }

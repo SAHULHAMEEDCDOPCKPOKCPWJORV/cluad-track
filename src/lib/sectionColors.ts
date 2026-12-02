@@ -1,7 +1,26 @@
 // One colour per section, shared by the schedule page, dashboard and Excel export.
 import { SECTION_NAMES, CUSTOM_SECTION } from './master';
 
-export const SECTION_PALETTE = ['#10b981', '#06b6d4', '#10b981', '#8b5cf6', '#f43f5e', '#3b82f6', '#34d399', '#14b8a6', '#e879f9', '#84cc16', '#10b981', '#0ea5e9', '#ec4899', '#22c55e', '#6366f1'];
+/**
+ * Every standard section has its own colour, the same in every project (existing and new), whether or not
+ * the PO section is switched on. No two standard sections share a colour.
+ */
+export const FIXED_SECTION_COLORS: Record<string, string> = {
+  'project initiation & planning': '#f59e0b', // amber
+  'land and site development': '#10b981', // emerald
+  'engineering, design and drawings': '#06b6d4', // cyan
+  'procurement & materials': '#8b5cf6', // violet
+  'services and order placement': '#ec4899', // pink
+  'civil and site execution': '#f97316', // orange
+  'ohtl – overhead transmission line': '#3b82f6', // blue
+  'statutory approvals & ceig inspection': '#ef4444', // red
+  'grid connectivity – tangedco / nces': '#14b8a6', // teal
+  'synchronization and commissioning': '#84cc16', // lime
+};
+/** Colours for any other section (custom, imported or older names): none of them repeats a standard colour. */
+const EXTRA_COLORS = ['#e879f9', '#6366f1', '#eab308', '#0ea5e9', '#a78bfa', '#22c55e', '#d946ef', '#f43f5e', '#64748b', '#c2410c', '#0d9488', '#a16207'];
+/** Kept for callers that need a list: the standard colours, then the extra ones. */
+export const SECTION_PALETTE = [...new Set([...Object.values(FIXED_SECTION_COLORS), ...EXTRA_COLORS])];
 const ORDER = [...SECTION_NAMES, CUSTOM_SECTION];
 
 /** Sections in display order (website headings first, then the sheet's own headings in row order). */
@@ -9,8 +28,32 @@ export function orderSections(sections: string[]): string[] {
   return [...new Set(sections)].sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
 }
 
+/** #rrggbb for a hue at 70% saturation / 50% lightness. */
+function hueHex(h: number): string {
+  const f = (n: number) => { const k = (n + h / 30) % 12; const v = 0.5 - 0.35 * Math.max(-1, Math.min(k - 3, 9 - k, 1)); return Math.round(v * 255).toString(16).padStart(2, '0'); };
+  return `#${f(0)}${f(8)}${f(4)}`;
+}
+
+const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[-–—]/g, '–');
+
+/** One different colour for every section of a project: fixed for the standard sections, unused extras for the rest. */
 export function sectionColorMap(sections: string[]): Map<string, string> {
-  return new Map(orderSections(sections).map((s, i) => [s, SECTION_PALETTE[i % SECTION_PALETTE.length]]));
+  const out = new Map<string, string>();
+  const used = new Set<string>();
+  const ordered = orderSections(sections);
+  for (const s of ordered) {
+    const c = FIXED_SECTION_COLORS[norm(s)];
+    if (c && !used.has(c)) { out.set(s, c); used.add(c); }
+  }
+  let k = 0;
+  for (const s of ordered) {
+    if (out.has(s)) continue;
+    let c = EXTRA_COLORS.find((x) => !used.has(x));
+    if (!c) c = hueHex((k++ * 137.508) % 360); // very many sections: still distinct hues
+    out.set(s, c);
+    used.add(c);
+  }
+  return out;
 }
 
 /** Mix a #rrggbb colour with white (amount 0 = colour, 1 = white). */

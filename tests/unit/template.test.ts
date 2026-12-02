@@ -85,3 +85,13 @@ test('the template has no project-specific names and every name is unique within
     assert.equal(new Set(names).size, names.length, s);
   }
 });
+
+test('every section heading has its own colour, the same in every project', async () => {
+  const { sectionColorMap } = await import('../../src/lib/sectionColors');
+  const on = sectionColorMap(SECTION_NAMES);
+  const off = sectionColorMap(SECTION_NAMES.slice(1));
+  assert.equal(new Set(on.values()).size, on.size); // no repeated colour
+  for (const [k, v] of off) assert.equal(on.get(k), v, k); // PO on/off does not change colours
+  const withCustom = sectionColorMap([...SECTION_NAMES, 'Custom / Project-Specific', 'Civil & Infrastructure Works', 'Some imported heading']);
+  assert.equal(new Set(withCustom.values()).size, withCustom.size);
+});
