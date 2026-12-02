@@ -144,23 +144,23 @@ check('API responses carry request id + rate-limit headers + no-store', !!h.head
 const ready = await fetch(BASE + '/api/health?ready=1');
 check('readiness check (database reachable) -> 200', ready.status === 200);
 
-// ── The three accounts: management opens locked projects directly; plan@ / user@ need the password ──
+// ── The three accounts: admin@ (view-only) opens locked projects directly; plan@ / user@ need the password ──
 {
   const L = (await admin.call('POST', '/api/projects', { name: `Locked ${RUN}`, capacityMw: 1, plannedStartDate: '2026-12-01', projectPassword: 'lock-pw' })).data.project?.id;
   const mg = new Client();
-  check('management@swelectes.com signs in', (await mg.login('management@swelectes.com')).status === 200);
+  check('admin@swelectes.com signs in', (await mg.login('admin@swelectes.com')).status === 200);
   const g = await mg.call('GET', `/api/projects/${L}`);
-  check('management opens a password-protected project without its password', g.status === 200 && g.data.project?.unlocked === true && Array.isArray(g.data.activities));
-  check('management is view-only in its session', (await mg.call('GET', '/api/auth/me')).data.user?.canEdit === false);
-  check('management cannot rename a project (403)', (await mg.call('PATCH', `/api/projects/${L}`, { name: 'changed' })).status === 403);
-  check('management cannot change activities (403)', (await mg.call('PUT', `/api/projects/${L}/activities`, { action: 'import', activities: [] })).status === 403);
-  check('management cannot create a project (403)', (await mg.call('POST', '/api/projects', { name: 'mg', capacityMw: 1, plannedStartDate: '2026-12-01', projectPassword: 'x' })).status === 403);
-  check('management cannot delete a project (403)', (await mg.call('DELETE', `/api/projects/${L}`, { password: 'lock-pw', declaration: true })).status === 403);
-  check('management cannot add holidays (403)', (await mg.call('POST', '/api/holidays', { date: '2027-01-26', name: 'x', type: 'National' })).status === 403);
-  check('management cannot enter manpower (403)', (await mg.call('PUT', `/api/projects/${L}/manpower`, { entries: [] })).status === 403);
-  check('project unchanged after management tries', (await admin.call('GET', '/api/projects')).data.projects.some((p) => p.id === L && p.name === `Locked ${RUN}`));
+  check('admin@ (view-only) opens a password-protected project without its password', g.status === 200 && g.data.project?.unlocked === true && Array.isArray(g.data.activities));
+  check('admin@ (view-only) is view-only in its session', (await mg.call('GET', '/api/auth/me')).data.user?.canEdit === false);
+  check('admin@ (view-only) cannot rename a project (403)', (await mg.call('PATCH', `/api/projects/${L}`, { name: 'changed' })).status === 403);
+  check('admin@ (view-only) cannot change activities (403)', (await mg.call('PUT', `/api/projects/${L}/activities`, { action: 'import', activities: [] })).status === 403);
+  check('admin@ (view-only) cannot create a project (403)', (await mg.call('POST', '/api/projects', { name: 'mg', capacityMw: 1, plannedStartDate: '2026-12-01', projectPassword: 'x' })).status === 403);
+  check('admin@ (view-only) cannot delete a project (403)', (await mg.call('DELETE', `/api/projects/${L}`, { password: 'lock-pw', declaration: true })).status === 403);
+  check('admin@ (view-only) cannot add holidays (403)', (await mg.call('POST', '/api/holidays', { date: '2027-01-26', name: 'x', type: 'National' })).status === 403);
+  check('admin@ (view-only) cannot enter manpower (403)', (await mg.call('PUT', `/api/projects/${L}/manpower`, { entries: [] })).status === 403);
+  check('project unchanged after admin@ (view-only) tries', (await admin.call('GET', '/api/projects')).data.projects.some((p) => p.id === L && p.name === `Locked ${RUN}`));
   const list = await mg.call('GET', '/api/projects');
-  check('management sees every project as open', (list.data.projects ?? []).filter((p) => p.locked).every((p) => p.unlocked === true));
+  check('admin@ (view-only) sees every project as open', (list.data.projects ?? []).filter((p) => p.locked).every((p) => p.unlocked === true));
   for (const email of ['plan@swelectes.com', 'user@swelectes.com']) {
     const c = new Client();
     check(`${email} signs in`, (await c.login(email)).status === 200);

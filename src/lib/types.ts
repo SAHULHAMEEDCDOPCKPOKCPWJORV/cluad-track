@@ -127,12 +127,13 @@ export const isAdmin = (u: { role: string } | null | undefined) => u?.role === '
 
 /**
  * The only three accounts that can sign in:
- *  - management@swelectes.com: main admin; its email and password are fixed, and it opens every project
+ *  - admin@swelectes.com: view-only; its email and password are fixed, it opens every project
  *    directly (no project password).
  *  - plan@swelectes.com and user@swelectes.com: can change everything (and their own password), but must
  *    enter a project's password to open it.
  */
-export const MANAGEMENT_EMAIL = 'management@swelectes.com';
+export const VIEW_ONLY_EMAIL = 'admin@swelectes.com';
+export const MANAGEMENT_EMAIL = VIEW_ONLY_EMAIL;
 export const ALLOWED_EMAILS = [MANAGEMENT_EMAIL, 'plan@swelectes.com', 'user@swelectes.com'];
 /** The protected main admin (email and password fixed, cannot be changed or switched off). */
 export const OWNER_EMAILS = [MANAGEMENT_EMAIL];

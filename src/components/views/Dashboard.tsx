@@ -1,9 +1,9 @@
 'use client';
 import { useMemo, useState } from 'react';
-import { Activity as ActIcon, CheckCircle2, Clock, PauseCircle, AlertOctagon, CircleDashed, Gauge as GaugeIcon, TrendingUp, TrendingDown, Flag, CalendarClock, Route, Hourglass, ListChecks } from 'lucide-react';
+import { Activity as ActIcon, CheckCircle2, Clock, PauseCircle, AlertOctagon, TrendingUp, TrendingDown, CalendarClock, Route, Hourglass, ListChecks } from 'lucide-react';
 import { useApp } from '../AppShell';
 import { Card, C, STATUS_COLORS, DEPT_COLORS, Badge } from '../ui';
-import { SCurveChart, Donut, Legendish, Gauge, Ring, HBars, DeptRadar, Sparkline } from '../charts';
+import { SCurveChart, Donut, Legendish, Gauge, Ring, HBars, Sparkline } from '../charts';
 import { fmt, fmtShort, toDate, addDays as addDaysIso } from '@/lib/calendar';
 import { fmtSpi, periodProgress } from '@/lib/schedule';
 import { VBars } from '../charts';
@@ -24,7 +24,6 @@ const healthColor = health === 'On Track' ? C.emerald : health === 'At Risk' ? C
 // Overall S-curve, KPI tiles and section curves all come from the same time-phased engine and the active project's activities.
 const scOpts = useMemo<SCurveOptions>(() => ({ cal: m.cal, today: m.today, hint: (a) => m.an.byId.get(a.activityId) }), [m]);
 const sc = useMemo(() => buildTimePhasedSCurve(activities, scOpts), [activities, scOpts]);
-const scSpi = { spi: sc.spi ?? 1, spiValid: sc.spi != null };
 const fcDelay = sc.forecastDate > sc.baselineTarget ? m.cal.workingDiff(sc.baselineTarget, sc.forecastDate) : 0;
 
 // Department-wise curves are shown only when the Excel / master schedule departments line up exactly with its sections
@@ -65,7 +64,6 @@ const view = period === 'week' ? rows.slice(Math.max(0, ti - 16), ti + 8) : rows
 const label = (p: string) => (period === 'week' ? `${p.slice(8, 10)}-${p.slice(5, 7)}` : toDate(`${p}-01`).toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' }));
 return view.map((r) => ({ ...r, label: label(r.period), Planned: Math.round(r.plannedEarned * 100) / 100, Actual: r.actualEarned == null ? 0 : Math.round(r.actualEarned * 100) / 100 }));
 }, [m, sc, period]);
-const milestones = activities.filter((a) => a.isMilestone);
 const overdue = activities.filter((a) => a.progressPercent === 0 && a.plannedStartDate < m.today && a.status !== 'On Hold').length;
 const spark = sc.points.filter((p) => p.actual != null).map((p) => p.actual as number);
 
@@ -73,24 +71,25 @@ const tiles = [
 { label: 'Overall Progress', value: `${sc.actualToday.toFixed(2)}%`, num: sc.actualToday, dec: 2, suf: '%', icon: <TrendingUp className="h-4 w-4" />, color: C.amber, ring: sc.actualToday },
 { label: 'Planned Progress', value: `${sc.plannedToday.toFixed(2)}%`, num: sc.plannedToday, dec: 2, suf: '%', icon: <ListChecks className="h-4 w-4" />, color: C.cyan, ring: sc.plannedToday },
 { label: 'Schedule Variance', value: `${sc.variance > 0 ? '+' : ''}${sc.variance.toFixed(2)} pp`, num: sc.variance, dec: 2, suf: ' pp', plus: true, icon: sc.variance >= 0 ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />, color: sc.variance >= 0 ? C.emerald : C.rose },
-{ label: 'SPI', value: fmtSpi(scSpi), num: scSpi.spiValid ? scSpi.spi : undefined, dec: 2, icon: <GaugeIcon className="h-4 w-4" />, color: !scSpi.spiValid ? C.slate ?? '#94a3b8' : scSpi.spi >= 0.95 ? C.emerald : scSpi.spi >= 0.85 ? C.amber : C.rose, ring: scSpi.spiValid ? Math.min(100, scSpi.spi * 100) : 0, hint: 'Earned value / planned value, from unrounded numbers. Shows n/a until some work is planned.' },
 { label: 'Total Activities', value: k.total, num: k.total, dec: 0, icon: <ActIcon className="h-4 w-4" />, color: C.violet },
 { label: 'Completed', value: k.completed, num: k.completed, dec: 0, icon: <CheckCircle2 className="h-4 w-4" />, color: STATUS_COLORS.Completed, ring: (k.completed / (k.total || 1)) * 100 },
 { label: 'In Progress', value: k.inProgress, num: k.inProgress, dec: 0, icon: <Clock className="h-4 w-4" />, color: STATUS_COLORS['In Progress'], ring: (k.inProgress / (k.total || 1)) * 100 },
-{ label: 'Not Started', value: k.notStarted, num: k.notStarted, dec: 0, icon: <CircleDashed className="h-4 w-4" />, color: STATUS_COLORS['Not Started'], ring: (k.notStarted / (k.total || 1)) * 100 },
 { label: 'Delayed', value: k.delayed, num: k.delayed, dec: 0, icon: <AlertOctagon className="h-4 w-4" />, color: STATUS_COLORS.Delayed, ring: (k.delayed / (k.total || 1)) * 100 },
 { label: 'On Hold', value: k.onHold, num: k.onHold, dec: 0, icon: <PauseCircle className="h-4 w-4" />, color: STATUS_COLORS['On Hold'], ring: (k.onHold / (k.total || 1)) * 100 },
 { label: 'Critical Path Delays', value: k.criticalDelays, num: k.criticalDelays, dec: 0, icon: <Route className="h-4 w-4" />, color: k.criticalDelays ? C.rose : C.emerald },
 { label: 'Forecast Finish', value: fmt(sc.forecastDate), sub: fcDelay > 0 ? `+${fcDelay} wd · ${overdue} overdue not started` : 'On / ahead of plan', hint: `Latest forecast / actual finish in the schedule. Baseline target ${fmt(sc.baselineTarget)}.`, icon: <CalendarClock className="h-4 w-4" />, color: fcDelay > 0 ? C.rose : C.emerald },
 { label: 'Working Days Left', value: k.workingDaysRemaining, num: k.workingDaysRemaining, dec: 0, sub: `Planned finish ${fmt(sc.baselineTarget)}`, icon: <Hourglass className="h-4 w-4" />, color: C.gold },
 ];
+const PROGRESS_TILES = ['Overall Progress', 'Planned Progress', 'Schedule Variance', 'Forecast Finish', 'Working Days Left', 'Critical Path Delays'];
+const byLabel = (l: string) => tiles.find((t) => t.label === l)!;
+const tileRows = [PROGRESS_TILES.map(byLabel), tiles.filter((t) => !PROGRESS_TILES.includes(t.label))];
 
 return (
 <div className="space-y-5">
 <PageHeader title="Project Dashboard" badge={`${project!.capacityMw} MW • ${k.total} Work Packages`} subtitle={[project!.name, [project!.village, project!.district, project!.state].filter(Boolean).join(', '), `${fmt(project!.plannedStartDate)} to ${fmt(project!.plannedEndDate)}`].filter(Boolean).join(' • ')} />
 {/* Health hero */}
-<div className="grid gap-4 xl:grid-cols-4">
-<div className="relative overflow-hidden rounded-xl border border-dark-700 bg-gradient-to-br from-dark-800 via-dark-850 to-dark-900 p-5 xl:col-span-1">
+<div className="grid gap-4 md:grid-cols-3">
+<div className="relative overflow-hidden rounded-xl border border-dark-700 bg-gradient-to-br from-dark-800 via-dark-850 to-dark-900 p-5">
 <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full blur-3xl" style={{ background: `${healthColor}33` }} />
 <p className="text-xs uppercase tracking-widest text-slate-400">Project health</p>
 <p className="mt-2 text-3xl font-bold" style={{ color: healthColor }}>{health}</p>
@@ -100,14 +99,14 @@ return (
 <p className="text-[10px] uppercase tracking-wide text-slate-500">Actual progress trend</p>
 </div>
 <Card className="xl:col-span-1" bodyClass="p-3"><Gauge value={sc.actualToday} label="Physical progress %" color={C.amber} /></Card>
-<Card className="xl:col-span-1" bodyClass="p-3"><Gauge value={Math.min(1.5, scSpi.spi)} max={1.5} display={fmtSpi(scSpi)} label="Schedule performance" color={!scSpi.spiValid ? '#94a3b8' : scSpi.spi >= 0.95 ? C.emerald : scSpi.spi >= 0.85 ? C.amber : C.rose} /></Card>
 <Card className="xl:col-span-1" bodyClass="p-3"><Gauge value={(k.completed / (k.total || 1)) * 100} display={`${k.completed}/${k.total}`} label="Activities complete" color={C.emerald} /></Card>
 </div>
 
-{/* 13 KPIs */}
-<div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7">
-{tiles.map((t, ti) => (
-<div key={t.label} style={{ ['--i' as string]: ti }} title={'hint' in t ? (t as { hint?: string }).hint : undefined} className={`sw-rise sw-lift flex min-h-[84px] items-center gap-3 rounded-xl border border-dark-700 bg-dark-850/80 p-3 ${ti === tiles.length - 1 && tiles.length % 7 === 6 ? '2xl:col-span-2' : ''}`}>
+{/* KPI tiles: progress row, then activity status row; each row fills the width */}
+{tileRows.map((row, ri) => (
+<div key={ri} className={`grid grid-cols-2 gap-3 sm:grid-cols-3 ${ri === 0 ? 'min-[1440px]:grid-cols-6' : 'lg:grid-cols-5'}`}>
+{row.map((t, ti) => (
+<div key={t.label} style={{ ['--i' as string]: ti + ri * 6 }} title={'hint' in t ? (t as { hint?: string }).hint : undefined} className={`sw-rise sw-lift flex min-h-[84px] items-center gap-3 rounded-xl border border-dark-700 bg-dark-850/80 p-3 ${ti === tiles.length - 1 && tiles.length % 7 === 6 ? '2xl:col-span-2' : ''}`}>
 {t.ring != null ? (
 <div className="relative">
 <Ring value={t.ring} color={t.color} />
@@ -124,6 +123,7 @@ return (
 </div>
 ))}
 </div>
+))}
 
 <AccuracyPanel v={m.validation} />
 
@@ -156,8 +156,8 @@ data={(['Completed', 'In Progress', 'Not Started', 'Delayed', 'On Hold'] as cons
 </Card>
 </div>
 
-<div className="grid gap-4 xl:grid-cols-3">
-<Card title={period === 'week' ? 'Weekly Progress Analysis' : 'Monthly Progress Analysis'} subtitle={period === 'week' ? 'Planned vs achieved % earned per week (week ending Sunday) · last 16 + next 8 weeks' : 'Planned vs achieved % earned per month, with cumulative totals'} className="xl:col-span-2"
+<div>
+<Card title={period === 'week' ? 'Weekly Progress Analysis' : 'Monthly Progress Analysis'} subtitle={period === 'week' ? 'Planned vs achieved % earned per week (week ending Sunday) · last 16 + next 8 weeks' : 'Planned vs achieved % earned per month, with cumulative totals'}
 right={<div className="flex rounded-lg border border-dark-600 bg-dark-900 p-1 text-xs">{(['week', 'month'] as const).map((k2) => <button key={k2} onClick={() => setPeriod(k2)} className={`rounded-md px-3 py-1 font-semibold ${period === k2 ? 'bg-brand-blue text-white' : 'text-slate-400 hover:text-white'}`}>{k2 === 'week' ? 'Weekly' : 'Monthly'}</button>)}</div>}>
 <VBars data={periods.map((r) => ({ label: r.label, Planned: r.Planned, Actual: r.Actual }))} xKey="label" height={230} unit="%" bars={[{ key: 'Planned', name: period === 'week' ? 'Planned / week' : 'Planned / month', color: C.cyan }, { key: 'Actual', name: period === 'week' ? 'Achieved / week' : 'Achieved / month', color: C.amber }]} />
 <div className="mt-3 max-h-56 overflow-auto rounded-lg border border-dark-700">
@@ -180,9 +180,6 @@ return (
 </tbody>
 </table>
 </div>
-</Card>
-<Card title="Department Performance Radar" subtitle="Planned vs actual % by department">
-<DeptRadar data={m.depts.map((d) => ({ dept: d.key, planned: d.planned, actual: d.actual }))} height={250} />
 </Card>
 </div>
 
@@ -231,31 +228,9 @@ badge={<span className="ml-1 shrink-0"><Badge color={!rs.spiValid ? C.slate : rs
 </div>
 </div>
 
-<div className="grid gap-4 xl:grid-cols-2">
+<div>
 <Card title="Section Planned vs Actual" subtitle="Percent complete by section">
 <HBars data={m.sections.map((s) => ({ name: s.key, Planned: s.planned, Actual: s.actual }))} keys={[{ key: 'Planned', name: 'Planned', color: C.cyan }, { key: 'Actual', name: 'Actual', color: C.amber }]} max={100} />
-</Card>
-<Card title="Key Milestones" subtitle="Planned vs forecast dates">
-<div className="relative space-y-0">
-{milestones.map((a) => {
-const mm = m.an.byId.get(a.activityId)!;
-const late = mm.slip > 0;
-const color = mm.status === 'Completed' ? C.emerald : late ? C.rose : C.cyan;
-return (
-<div key={a.id} className="flex items-center gap-3 border-l-2 py-2 pl-4" style={{ borderColor: `${color}66` }}>
-<Flag className="-ml-[25px] h-4 w-4 shrink-0 rounded-full bg-dark-850" style={{ color }} />
-<div className="min-w-0 flex-1">
-<div className="truncate text-sm text-slate-100">{a.activityName}</div>
-<div className="text-[11px] text-slate-400">{a.activityId} · {a.section}</div>
-</div>
-<div className="text-right text-xs">
-<div className="font-mono text-slate-300">{fmt(a.plannedEndDate)}</div>
-<div className="font-mono" style={{ color }}>{mm.status === 'Completed' ? 'Achieved' : late ? `${fmt(mm.forecastEnd)} (+${mm.slip}d)` : 'On track'}</div>
-</div>
-</div>
-);
-})}
-</div>
 </Card>
 </div>
 

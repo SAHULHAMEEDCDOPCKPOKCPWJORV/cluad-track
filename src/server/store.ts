@@ -308,7 +308,7 @@ export const SEED_USERS: Omit<AppUser, 'id'>[] = [
   { email: 'trn@swelect.com', department: 'TRN', role: 'Department Lead', name: 'Transmission & Evacuation', isActive: true, canEdit: true, canExport: true, canApprove: false },
   { email: 'comm@swelect.com', department: 'COMM', role: 'Department Lead', name: 'Testing & Commissioning', isActive: true, canEdit: true, canExport: true, canApprove: false },
   // The three real sign-in accounts (demo copies for tests): management opens every project directly.
-  { email: 'management@swelectes.com', department: 'PLAN', role: 'Viewer', name: 'Management', isActive: true, canEdit: false, canExport: true, canApprove: false },
+  { email: 'admin@swelectes.com', department: 'PLAN', role: 'Viewer', name: 'Admin (view only)', isActive: true, canEdit: false, canExport: true, canApprove: false },
   { email: 'plan@swelectes.com', department: 'PLAN', role: 'Admin', name: 'Planning', isActive: true, canEdit: true, canExport: true, canApprove: true },
   { email: 'user@swelectes.com', department: 'PLAN', role: 'Admin', name: 'User', isActive: true, canEdit: true, canExport: true, canApprove: true },
 ];
