@@ -55,7 +55,9 @@ test('new project dates follow the Viruksha plan shape from the start date', () 
   const cal = new WorkCalendar([]);
   const acts = generateFromMaster('P', '2026-09-01', cal);
   const by = new Map(acts.map((a) => [a.activityName, a]));
-  assert.deepEqual([by.get('Land identification')!.plannedStartDate, by.get('Land identification')!.plannedEndDate, by.get('Land identification')!.plannedDuration], ['2026-09-01', '2026-09-07', 5]);
+  // 01-09 .. 07-09 = 7 days: Sunday 06-09 counts as a working day
+  assert.deepEqual([by.get('Land identification')!.plannedStartDate, by.get('Land identification')!.plannedEndDate, by.get('Land identification')!.plannedDuration], ['2026-09-01', '2026-09-07', 7]);
+  for (const a of acts) if (!a.isMilestone) assert.equal(a.plannedDuration, cal.countWorking(a.plannedStartDate, a.plannedEndDate), a.activityName);
   assert.deepEqual([by.get('RCC Control Room (MCR)')!.plannedStartDate, by.get('RCC Control Room (MCR)')!.plannedEndDate], ['2026-10-12', '2026-12-16']);
   assert.equal(acts.map((a) => a.plannedEndDate).sort().pop(), '2027-01-04');
   // weights by duration add up to 100

@@ -18,7 +18,8 @@ import { TtlCache } from './resilience';
 
 export const UNLOCK_COOKIE = 'swelect_unlock';
 const UNLOCK_MAX_AGE = 60 * 60 * 12; // upper limit while a project stays open; it is locked again as soon as it is left
-export const MIN_PASSWORD = 6;
+/** Any non-empty password the user chooses is accepted (no length rule). */
+export const MIN_PASSWORD = 1;
 export const MAX_PASSWORD = 100;
 
 export interface LockRecord { hash: string; at: string; by: string }
@@ -107,7 +108,7 @@ export async function lockState(u: SessionUser) {
 // ───────── actions ─────────
 export function checkNew(pw: unknown): string {
   const s = typeof pw === 'string' ? pw : '';
-  if (s.length < MIN_PASSWORD) throw new HttpError(400, `Project password must be at least ${MIN_PASSWORD} characters`);
+  if (s.length < MIN_PASSWORD) throw new HttpError(400, 'Project password is required');
   if (s.length > MAX_PASSWORD) throw new HttpError(400, `Project password must be at most ${MAX_PASSWORD} characters`);
   return s;
 }

@@ -101,6 +101,19 @@ check('non-admin cannot approve holidays (403)', (await site.call('PATCH', '/api
 // ── Master Schedule sync ──
 // ── Master Schedule: an Actual End Date does not change the progress % ──
 {
+  // Sundays count in durations: Sat → Mon = 3 days; Sunday alone = 1 day.
+  const Y = civ[4].activityId;
+  let sat = today; while (dow(sat) !== 6) sat = add(sat, 1);
+  let ry = await admin.call('PUT', `/api/projects/${P}/activities`, { activities: [{ activityId: Y, plannedStartDate: sat, plannedEndDate: add(sat, 2) }] });
+  let ay = (ry.data.activities ?? []).find((x) => x.activityId === Y);
+  check('planned Sat → Mon counts the Sunday: 3 days', ry.status === 200 && ay?.plannedDuration === 3, JSON.stringify(ay && [ay.plannedStartDate, ay.plannedEndDate, ay.plannedDuration]));
+  const lastSun = (() => { let d = today; while (dow(d) !== 0) d = add(d, -1); return d; })();
+  ry = await admin.call('PUT', `/api/projects/${P}/activities`, { activities: [{ activityId: Y, actualStartDate: lastSun, actualEndDate: lastSun, progressPercent: 100 }] });
+  ay = (ry.data.activities ?? []).find((x) => x.activityId === Y);
+  check('actual on a Sunday only: duration 1 day', ry.status === 200 && ay?.actualDuration === 1, JSON.stringify(ay && [ay.actualStartDate, ay.actualEndDate, ay.actualDuration]));
+  ry = await admin.call('PUT', `/api/projects/${P}/activities`, { action: 'import', activities: [{ activityId: Y, plannedStartDate: sat, plannedEndDate: add(sat, 6), plannedDuration: 5 }] });
+  ay = (ry.data.activities ?? []).find((x) => x.activityId === Y);
+  check('import: duration comes from the dates (7 days), not the sheet number', ry.status === 200 && ay?.plannedDuration === 7, JSON.stringify(ay && [ay.plannedDuration]));
   const X = civ[3].activityId;
   let rx = await admin.call('PUT', `/api/projects/${P}/activities`, { activities: [{ activityId: X, actualStartDate: add(today, -4), progressPercent: 30 }] });
   rx = await admin.call('PUT', `/api/projects/${P}/activities`, { activities: [{ activityId: X, actualEndDate: add(today, 4) }] });

@@ -224,7 +224,7 @@ function NewPasswordModal({ title, text, onClose, onSubmit }: { title: string; t
   const [np2, setNp2] = useState('');
   const [err, setErr] = useState('');
   const go = () => {
-    if (np.length < 6) return setErr('Project password must be at least 6 characters');
+    if (!np) return setErr('Enter a project password');
     if (np !== np2) return setErr('The two passwords do not match');
     void onSubmit(np);
   };
@@ -232,7 +232,7 @@ function NewPasswordModal({ title, text, onClose, onSubmit }: { title: string; t
     <Modal open onClose={onClose} title={title}>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); go(); }}>
         <p className="text-sm text-slate-400">{text}</p>
-        <Field label="Project password *" hint="At least 6 characters"><Input type="password" autoFocus value={np} onChange={(e) => setNp(e.target.value)} autoComplete="new-password" /></Field>
+        <Field label="Project password *" hint="Any password you choose"><Input type="password" autoFocus value={np} onChange={(e) => setNp(e.target.value)} autoComplete="new-password" /></Field>
         <Field label="Confirm project password *"><Input type="password" value={np2} onChange={(e) => setNp2(e.target.value)} autoComplete="new-password" /></Field>
         {err && <p className="text-sm text-brand-rose">{err}</p>}
         <div className="flex justify-end gap-2 pt-1">
@@ -291,7 +291,7 @@ export function ProjectPasswordModal({ project, onClose }: { project: Project; o
   const refresh = async () => { await Promise.all([reloadProjects(), current?.id === project.id ? reloadProject() : Promise.resolve()]); };
   const save = async () => {
     setErr('');
-    if (np.length < 6) return setErr('Project password must be at least 6 characters');
+    if (!np) return setErr('Enter a project password');
     if (np !== np2) return setErr('The two new passwords do not match');
     setBusy('save');
     try {
@@ -312,7 +312,7 @@ export function ProjectPasswordModal({ project, onClose }: { project: Project; o
           ? 'Every project must have a password. Enter a new one to change it.'
           : 'Once a password is set, anyone opening this project is asked for it first. Its schedule, progress and history stay hidden until it is entered.'}</p>
         {needCurrent && <Field label="Current project password"><Input type="password" value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="off" /></Field>}
-        <Field label={has ? 'New project password' : 'Project password'} hint="At least 6 characters"><Input type="password" value={np} onChange={(e) => setNp(e.target.value)} autoComplete="new-password" /></Field>
+        <Field label={has ? 'New project password' : 'Project password'} hint="Any password you choose"><Input type="password" value={np} onChange={(e) => setNp(e.target.value)} autoComplete="new-password" /></Field>
         <Field label="Confirm project password"><Input type="password" value={np2} onChange={(e) => setNp2(e.target.value)} autoComplete="new-password" /></Field>
         {err && <p className="text-sm text-brand-rose">{err}</p>}
         <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
@@ -444,13 +444,37 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
   const plannedWd = dur === '' ? masterWd : Math.max(0, Number(dur));
   const plannedEnd = isValidIso(start) && plannedWd > 0 ? cal.finishFrom(start, plannedWd) : '';
   const durTooShort = dur !== '' && plannedWd < 5;
-  const actualWd = isValidIso(f.actualStartDate) && isValidIso(f.actualEndDate) && f.actualEndDate >= f.actualStartDate ? cal.countWorking(f.actualStartDate, f.actualEndDate) : '';
+  // Actual dates: start, duration and end stay in step while the user types (Sundays count, holidays do not).
+  const wdBetween = (a: string, b: string) => (isValidIso(a) && isValidIso(b) && b >= a ? String(cal.countWorking(a, b)) : '');
+  const [actDur, setActDur] = useState(() => wdBetween(project?.actualStartDate ?? '', project?.actualEndDate ?? ''));
+  const actualBad = isValidIso(f.actualStartDate) && isValidIso(f.actualEndDate) && f.actualEndDate < f.actualStartDate;
+  const onActualStart = (v: string) => {
+    setF((x) => {
+      const n = Math.round(Number(actDur));
+      if (isValidIso(v) && n > 0 && !isValidIso(x.actualEndDate)) return { ...x, actualStartDate: v, actualEndDate: cal.finishFrom(v, n) };
+      return { ...x, actualStartDate: v };
+    });
+    if (isValidIso(v) && isValidIso(f.actualEndDate)) setActDur(wdBetween(v, f.actualEndDate));
+  };
+  const onActualDur = (v: string) => {
+    setActDur(v);
+    const n = Math.round(Number(v));
+    if (v !== '' && n > 0 && isValidIso(f.actualStartDate)) setF((x) => ({ ...x, actualEndDate: cal.finishFrom(x.actualStartDate, n) }));
+  };
+  const onActualEnd = (v: string) => {
+    setF((x) => ({ ...x, actualEndDate: v }));
+    if (v === '') setActDur('');
+    else if (isValidIso(v) && isValidIso(f.actualStartDate)) setActDur(wdBetween(f.actualStartDate, v));
+  };
+  // Planned end: typed freely; the duration follows once a full date is entered.
+  const [endDraft, setEndDraft] = useState<string | null>(null);
   const holsInRange = plannedEnd ? holidays.filter((h) => h.date >= start && h.date <= plannedEnd).length : 0;
 
   const save = async () => {
     setBusy(true);
     try {
       if (durTooShort) throw new Error('Planned duration must be at least 5 working days');
+      if (actualBad) throw new Error('Actual end date is before the actual start date');
       const payload: Record<string, unknown> = { ...f, actualStartDate: f.actualStartDate || null, actualEndDate: f.actualEndDate || null };
       if (project) {
         const refit = start !== project.plannedStartDate || plannedWd !== currentWd;
@@ -465,8 +489,7 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
         if (dur !== '') payload.plannedDuration = plannedWd;
         payload.includePo = includePo;
         if (!projectPassword) throw new Error('Project password is required');
-        if (projectPassword.length < 6) throw new Error('Project password must be at least 6 characters');
-        if (projectPassword !== projectPassword2) throw new Error('The two project passwords do not match');
+                if (projectPassword !== projectPassword2) throw new Error('The two project passwords do not match');
         payload.projectPassword = projectPassword;
         const r = await api.createProject(payload as Partial<Project>);
         toast(`Project created with ${r.activities.length} scheduled activities`);
@@ -521,15 +544,17 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
             <div className="relative"><Input className={clsx('w-full font-mono text-solar-gold', durTooShort ? 'border-brand-rose' : 'border-solar-amber/50')} type="number" min={5} placeholder={String(masterWd || '')} value={dur === '' ? '' : dur}
               onChange={(e) => setDur(e.target.value === '' ? '' : Number(e.target.value))} /><span className="absolute right-3 top-2 text-xs text-slate-500">d</span></div>
             <span className="mt-1 block text-[11px] text-slate-500">{dur === '' ? `Standard master schedule: ${masterWd} d` : <button type="button" className="text-cyan-400 hover:underline" onClick={() => setDur('')}>Reset to standard ({masterWd} d)</button>}</span></label>
-          <label><Lbl n={8}>Planned End Date *</Lbl><Input className="w-full font-mono" type="date" value={plannedEnd} min={start}
-              onChange={(e) => { if (isValidIso(e.target.value) && e.target.value > start) setDur(cal.countWorking(start, e.target.value)); }} /></label>
+          <label><Lbl n={8}>Planned End Date *</Lbl><Input className="w-full font-mono" type="date" value={endDraft ?? plannedEnd} min={start}
+              onChange={(e) => { const v = e.target.value; setEndDraft(v); if (isValidIso(v) && v >= start) { setDur(cal.countWorking(start, v)); setEndDraft(null); } }}
+              onBlur={() => setEndDraft(null)} /></label>
         </div>
         <div className="mt-3 grid gap-3 border-t border-dark-700 pt-3 md:grid-cols-3">
-          <label><Lbl n={9}>Actual Start Date</Lbl><Input className="w-full font-mono" type="date" value={f.actualStartDate} onChange={(e) => set('actualStartDate', e.target.value)} /></label>
+          <label><Lbl n={9}>Actual Start Date</Lbl><Input className="w-full font-mono" type="date" value={f.actualStartDate} onChange={(e) => onActualStart(e.target.value)} /></label>
           <label><span className="mb-1.5 flex justify-between text-sm font-medium text-brand-cyan"><span>Actual Duration</span><span className="text-xs text-slate-500">Working Days</span></span>
-            <div className="relative"><Input className="w-full font-mono" type="number" min={1} placeholder="Auto or Days" value={actualWd}
-              onChange={(e) => { const n = Number(e.target.value); if (n > 0 && isValidIso(f.actualStartDate)) set('actualEndDate', cal.finishFrom(f.actualStartDate, n)); }} /><span className="absolute right-3 top-2 text-xs text-slate-500">d</span></div></label>
-          <label><Lbl n={10}>Actual End Date</Lbl><Input className="w-full font-mono" type="date" value={f.actualEndDate} onChange={(e) => set('actualEndDate', e.target.value)} /></label>
+            <div className="relative"><Input className="w-full font-mono" type="number" min={1} inputMode="numeric" placeholder="Auto or Days" value={actDur}
+              onChange={(e) => onActualDur(e.target.value)} /><span className="absolute right-3 top-2 text-xs text-slate-500">d</span></div></label>
+          <label><Lbl n={10}>Actual End Date</Lbl><Input className={clsx('w-full font-mono', actualBad && 'border-brand-rose')} type="date" value={f.actualEndDate} min={f.actualStartDate || undefined} onChange={(e) => onActualEnd(e.target.value)} />
+            {actualBad && <span className="mt-1 block text-[11px] text-rose-300">Actual end is before the actual start</span>}</label>
         </div>
         <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 rounded-lg border border-dark-700 bg-dark-900 px-3 py-2 font-mono text-xs">
           <span className="text-solar-gold">Working Days: <b className="text-white">{plannedWd} d</b></span>
@@ -549,7 +574,7 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
       {!project && (
         <div className="grid gap-3 md:grid-cols-2">
           <label className="block"><Lbl>Project Password *</Lbl>
-            <Input className="w-full" type="password" required autoComplete="new-password" value={projectPassword} onChange={(e) => setProjectPassword(e.target.value)} placeholder="At least 6 characters" />
+            <Input className="w-full" type="password" required autoComplete="new-password" value={projectPassword} onChange={(e) => setProjectPassword(e.target.value)} placeholder="Any password you choose" />
           </label>
           <label className="block"><Lbl>Confirm Project Password *</Lbl>
             <Input className="w-full" type="password" required autoComplete="new-password" value={projectPassword2} onChange={(e) => setProjectPassword2(e.target.value)} placeholder="Type it again" />

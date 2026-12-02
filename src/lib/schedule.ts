@@ -84,7 +84,8 @@ export function generateFromMaster(projectId: string, projectStart: string, cal:
       activityName: m.name,
       section: m.section,
       department: m.department,
-      plannedDuration: m.duration,
+      // Working days from start to finish, Sundays included, holidays left out.
+      plannedDuration: m.isMilestone ? 0 : cal.countWorking(start, finish),
       plannedStartDate: start,
       plannedEndDate: finish,
       baselineStartDate: start,

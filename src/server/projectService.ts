@@ -45,7 +45,7 @@ export function sanitizeProjectInput(b: Record<string, unknown>, prev?: Project)
 
 /**
  * Stretch or compress the plan so it finishes in about `targetWd` working days from `start`, keeping its shape:
- * every planned start and finish moves in proportion, and durations scale by the same factor.
+ * every planned start and finish moves in proportion; durations are the working days between the new dates.
  * Actual dates and progress are not touched.
  */
 export function fitSchedule(acts: Activity[], cal: WorkCalendar, start: string, targetWd: number): Activity[] {
@@ -58,7 +58,7 @@ export function fitSchedule(acts: Activity[], cal: WorkCalendar, start: string, 
   const out = acts.map((a) => {
     const ps = cal.nextWorking(addDays(start, Math.round(diffDays(s0, a.plannedStartDate) * f)));
     const pe = a.isMilestone ? ps : (() => { const e = addDays(start, Math.round(diffDays(s0, a.plannedEndDate) * f)); return e < ps ? ps : e; })();
-    return { ...a, plannedStartDate: ps, plannedEndDate: pe, plannedDuration: a.isMilestone ? 0 : Math.max(1, Math.round(a.plannedDuration * f)) };
+    return { ...a, plannedStartDate: ps, plannedEndDate: pe, plannedDuration: a.isMilestone ? 0 : cal.countWorking(ps, pe) };
   });
   const w = computeWeights(out);
   return out.map((a, i) => ({ ...a, weightage: w[i] }));
@@ -138,7 +138,7 @@ export async function setPoSection(u: SessionUser, projectId: string, enabled: b
       const id = taken.has(m.activityId) ? `${m.activityId}-${i + 1}` : m.activityId;
       return {
         id: activityKey(projectId, id), projectId, sNo: i + 1, activityId: id, activityName: m.name, section: m.section, department: m.department,
-        plannedDuration: m.duration, plannedStartDate: ps, plannedEndDate: pe, baselineStartDate: ps, baselineEndDate: pe,
+        plannedDuration: m.isMilestone ? 0 : cal.countWorking(ps, pe), plannedStartDate: ps, plannedEndDate: pe, baselineStartDate: ps, baselineEndDate: pe,
         actualDuration: null, actualStartDate: null, actualEndDate: null, progressPercent: 0, weightage: 0, isMilestone: m.isMilestone,
         delayDays: 0, delayLabel: '0', status: 'Not Started', remarks: '', incharge: '', delayReason: '', updatedBy: u.email,
       };
@@ -295,6 +295,10 @@ export async function updateActivities(
         if (a.plannedEndDate < a.plannedStartDate) throw new HttpError(400, `${aid}: planned end is before planned start`);
         a.plannedDuration = a.isMilestone ? 0 : cal.countWorking(a.plannedStartDate, a.plannedEndDate);
       }
+      // Dates decide the duration: working days from start to finish, both included. Sundays count;
+      // only holidays are left out. (An imported sheet's own duration number is not kept.)
+      if (a.isMilestone) a.plannedDuration = 0;
+      else if (isValidIso(a.plannedStartDate) && isValidIso(a.plannedEndDate) && a.plannedEndDate >= a.plannedStartDate) a.plannedDuration = cal.countWorking(a.plannedStartDate, a.plannedEndDate);
       // Progress ↔ actual dates
       // Progress % is only what the user enters: an Actual End Date never changes it, and changing the
       // progress never clears an Actual End Date that was entered.
@@ -303,9 +307,6 @@ export async function updateActivities(
       if (a.actualEndDate && !a.actualStartDate) a.actualStartDate = a.plannedStartDate <= a.actualEndDate ? a.plannedStartDate : a.actualEndDate;
       if (a.actualStartDate && a.actualEndDate && a.actualEndDate < a.actualStartDate) throw new HttpError(400, `${aid}: actual finish is before actual start`);
       a.actualDuration = a.actualStartDate && a.actualEndDate ? cal.countWorking(a.actualStartDate, a.actualEndDate) : null;
-      // Excel import: keep the sheet's own actual duration.
-      const ad = Number((p as Record<string, unknown>).actualDuration);
-      if (action === 'import' && (p as Record<string, unknown>).actualDuration != null && Number.isFinite(ad) && ad >= 0) a.actualDuration = Math.ceil(ad - 1e-9);
       a.updatedBy = u.email;
     }
   }

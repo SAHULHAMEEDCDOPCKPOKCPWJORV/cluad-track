@@ -31,8 +31,10 @@ check('create project WITHOUT password -> 400 and not created', noPw.status === 
 const b = await admin.call('POST', '/api/projects', { name: 'Second Project', capacityMw: 2, plannedStartDate: '2026-12-01', projectPassword: 'second-pw' });
 const B = b.data.project?.id;
 check('create second project -> locked', b.status === 201 && b.data.project?.locked === true);
-const tooShort = await admin.call('POST', '/api/projects', { name: 'Bad', capacityMw: 1, plannedStartDate: '2026-12-01', projectPassword: 'abc' });
-check('too-short password rejected (400) and project NOT created', tooShort.status === 400 && !(await admin.call('GET', '/api/projects')).data.projects.some((p) => p.name === 'Bad'));
+const empty = await admin.call('POST', '/api/projects', { name: 'Bad', capacityMw: 1, plannedStartDate: '2026-12-01', projectPassword: '' });
+check('empty password rejected (400) and project NOT created', empty.status === 400 && !(await admin.call('GET', '/api/projects')).data.projects.some((p) => p.name === 'Bad'));
+const shortPw = await admin.call('POST', '/api/projects', { name: `Short pw ${RUN}`, capacityMw: 1, plannedStartDate: '2026-12-01', projectPassword: 'ab' });
+check('any password the user chooses is accepted (2 characters)', shortPw.status === 201, String(shortPw.status));
 
 
 // 3. a fresh session (no unlock cookie) is locked out of everything for project A
@@ -79,7 +81,7 @@ check('lead: change with current password -> 200', (await lead.call('PUT', `/api
 check('password change locks out sessions unlocked before (old unlock cookie)', (await admin.call('GET', `/api/projects/${A}`)).status === 423);
 check('old password no longer works', (await u.call('POST', `/api/projects/${A}/unlock`, { password: 'viruksha@12' })).status === 403);
 check('new password works', (await u.call('POST', `/api/projects/${A}/unlock`, { password: 'another1' })).status === 200);
-check('too-short new password rejected', (await lead.call('PUT', `/api/projects/${A}/password`, { newPassword: 'abc', currentPassword: 'another1' })).status === 400);
+check('empty new password rejected', (await lead.call('PUT', `/api/projects/${A}/password`, { newPassword: '', currentPassword: 'another1' })).status === 400);
 // admin can reset a forgotten password
 check('admin can reset without current password', (await admin.call('PUT', `/api/projects/${A}/password`, { newPassword: 'reset-by-admin' })).status === 200);
 
