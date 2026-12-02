@@ -8,7 +8,7 @@ import { announceChange } from './live';
 import { getSetting, setSetting } from './db';
 import { TtlCache } from './resilience';
 import { effectiveAccess, levelOf, MODULES, type Level, type ModuleKey } from '@/lib/access';
-import { isOwner } from '@/lib/types';
+import { canSignIn } from '@/lib/types';
 
 export const COOKIE = 'swelect_session';
 const MAX_AGE = 60 * 60 * 12; // 12 hours
@@ -86,7 +86,7 @@ export async function currentUser(): Promise<SessionUser | null> {
   if (!uid) return null;
   const u = await getStore().getUser(uid);
   if (!u || !u.isActive) return null;
-  if (ownerOnly() && !isOwner(u)) return null; // every other account is signed out
+  if (ownerOnly() && !canSignIn(u)) return null; // every other account is signed out
   const su = toSessionUser(u);
   su.access = effectiveAccess(su, (await accessOverrides())[u.id]);
   return su;

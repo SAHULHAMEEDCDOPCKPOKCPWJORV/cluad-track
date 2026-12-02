@@ -8,6 +8,7 @@
 //    locks everyone out again at once.
 import { timingSafeEqual } from 'node:crypto';
 import bcrypt from 'bcryptjs';
+import { bypassesProjectLock } from '@/lib/types';
 import { cookies } from 'next/headers';
 import type { NextResponse } from 'next/server';
 import type { AuditLog, Project, SessionUser } from '@/lib/types';
@@ -80,6 +81,7 @@ function writeUnlocks(res: NextResponse, uid: string, p: Unlocks) {
 // ───────── checks ─────────
 /** True when the project has no password, or this account has already entered the current one. */
 export async function isUnlocked(u: SessionUser, projectId: string, locks?: Locks, unlocks?: Unlocks): Promise<boolean> {
+  if (bypassesProjectLock(u)) return true; // management opens every project directly
   const l = (locks ?? (await getLocks()))[projectId];
   if (!l) return true;
   const e = (unlocks ?? (await currentUnlocks(u.id)))[projectId];
@@ -101,8 +103,9 @@ export function decorate(p: Project, locks: Locks, unlocks: Unlocks): Project {
 
 export async function lockState(u: SessionUser) {
   const [locks, unlocks] = await Promise.all([getLocks(), currentUnlocks(u.id)]);
-  const open = (id: string) => !locks[id] || (!!unlocks[id] && unlocks[id].v === locks[id].at);
-  return { locks, unlocks, open, decorate: (p: Project) => decorate(p, locks, unlocks) };
+  const direct = bypassesProjectLock(u); // management: every project open without its password
+  const open = (id: string) => direct || !locks[id] || (!!unlocks[id] && unlocks[id].v === locks[id].at);
+  return { locks, unlocks, open, decorate: (p: Project) => (direct ? { ...p, locked: !!locks[p.id], unlocked: true } : decorate(p, locks, unlocks)) };
 }
 
 // ───────── actions ─────────

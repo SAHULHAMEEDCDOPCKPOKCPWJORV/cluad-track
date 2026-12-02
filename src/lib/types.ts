@@ -125,10 +125,22 @@ export interface SessionUser {
 
 export const isAdmin = (u: { role: string } | null | undefined) => u?.role === 'Admin';
 
-/** The owner account: the only account that can sign in, and its email and password are fixed. */
-export const OWNER_EMAILS = ['plan@swelect.com'];
-/** While true, every other account is blocked and only the owner can open the app. */
+/**
+ * The only three accounts that can sign in:
+ *  - management@swelectes.com: main admin; its email and password are fixed, and it opens every project
+ *    directly (no project password).
+ *  - plan@swelectes.com and user@swelectes.com: can change everything (and their own password), but must
+ *    enter a project's password to open it.
+ */
+export const MANAGEMENT_EMAIL = 'management@swelectes.com';
+export const ALLOWED_EMAILS = [MANAGEMENT_EMAIL, 'plan@swelectes.com', 'user@swelectes.com'];
+/** The protected main admin (email and password fixed, cannot be changed or switched off). */
+export const OWNER_EMAILS = [MANAGEMENT_EMAIL];
+/** While true, only the allowed accounts can open the app. */
 export const OWNER_ONLY = true;
+export const canSignIn = (u: { email: string } | null | undefined) => !!u && ALLOWED_EMAILS.includes(u.email.trim().toLowerCase());
+/** Opens password-protected projects without the project password. */
+export const bypassesProjectLock = (u: { email: string } | null | undefined) => !!u && u.email.trim().toLowerCase() === MANAGEMENT_EMAIL;
 export const CREDIT = 'This website is completely developed by Mr. SAHUL HAMEED M';
 export const isCredit = (msg: string | null | undefined) => !!msg && msg.includes('SAHUL HAMEED M');
 export const isOwner = (u: { email: string } | null | undefined) => !!u && OWNER_EMAILS.includes(u.email.toLowerCase());

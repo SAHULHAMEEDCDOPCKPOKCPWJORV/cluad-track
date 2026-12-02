@@ -181,14 +181,19 @@ export function analyzeProject(acts: Activity[], cal: WorkCalendar, today: strin
         s = a.actualStartDate ?? a.plannedStartDate;
         e = a.actualEndDate ?? maxIso(a.plannedEndDate, s);
       } else if (isStarted(a)) {
+        // In progress: the remaining share of the work runs from today (or from the actual start if later)…
         s = a.actualStartDate ?? a.plannedStartDate;
         const remaining = dur === 0 ? 0 : Math.max(1, Math.ceil(dur * (1 - Number(a.progressPercent) / 100)));
         const resume = maxIso(todayW, s);
         e = remaining === 0 ? resume : cal.finishFrom(resume, remaining);
+        // …unless the user has typed an Actual End Date that is still ahead: that date is their forecast finish.
+        if (a.actualEndDate && a.actualEndDate > today) e = maxIso(a.actualEndDate, s);
       } else {
+        // Not started: at its planned start, after its predecessors, and not before today.
         const earliest = predEnd ? (dur === 0 ? predEnd : cal.addWorking(predEnd, 1)) : a.plannedStartDate;
         s = [a.plannedStartDate, earliest, dur === 0 ? today : todayW].reduce(maxIso);
         e = dur === 0 ? s : cal.finishFrom(s, dur);
+        if (a.actualEndDate && a.actualEndDate > today) e = maxIso(a.actualEndDate, s);
       }
       if (override && override.id === a.activityId) e = override.end;
       fStart.set(a.activityId, s);

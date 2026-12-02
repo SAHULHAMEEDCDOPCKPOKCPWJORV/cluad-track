@@ -8,7 +8,7 @@ import {
 import { api, ApiError, type LiveChange, type ProjectSummary } from '@/lib/api';
 import { useLiveUpdates } from '@/lib/live';
 import type { Activity, Holiday, Project, SessionUser } from '@/lib/types';
-import { DEPARTMENT_NAMES, isCredit, type Department } from '@/lib/types';
+import { DEPARTMENT_NAMES, bypassesProjectLock, isCredit, type Department } from '@/lib/types';
 import { WorkCalendar, todayIso } from '@/lib/calendar';
 import { analyzeProject, buildSCurve, computeKpis, historyFromAudit, summarizeBy, validateModel, type GroupSummary, type Kpis, type ProgressHistory, type ProjectAnalysis, type SPoint, type ValidationReport } from '@/lib/schedule';
 import { generateReport } from '@/lib/report';
@@ -454,7 +454,7 @@ function Workspace({ user, storeKind, onLogout, onUser }: { user: SessionUser; s
               </div>
             )}
             {onProjectPage && project && <span className={clsx('hidden rounded-full border px-3 py-1 text-xs font-semibold sm:inline', statusPill(project.status))}>● {project.status}</span>}
-            {onProjectPage && project?.locked && (
+            {onProjectPage && project?.locked && !bypassesProjectLock(user) && (
               <button title="Lock this project again" aria-label="Lock project"
                 onClick={async () => { try { await api.lockProject('_all'); setProjectId(null); setView('projects'); await reloadProjects(); toast('Project locked'); } catch (e) { toast((e as Error).message, 'err'); } }}
                 className="flex items-center gap-1.5 rounded-lg border border-solar-amber/50 bg-solar-amber/10 px-2.5 py-1.5 text-xs font-semibold text-solar-gold hover:bg-solar-amber/20"><Lock className="h-3.5 w-3.5" /><span className="hidden sm:inline">Lock</span></button>

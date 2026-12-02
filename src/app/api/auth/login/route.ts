@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import { NextResponse } from 'next/server';
 import { audit, body, handler, setSessionCookie, toSessionUser } from '@/server/auth';
 import { getStore, HttpError, ownerOnly } from '@/server/store';
-import { CREDIT, isOwner } from '@/lib/types';
+import { CREDIT, canSignIn } from '@/lib/types';
 import { clientIp, enforce, LIMITS } from '@/server/rateLimit';
 
 const attempts = new Map<string, { n: number; until: number }>();
@@ -14,7 +14,7 @@ export const POST = handler(async (req: Request) => {
   await enforce([LIMITS.loginIp, clientIp(req)], [LIMITS.loginEmail, key]); // shared by every server copy
   const a = attempts.get(key);
   if (a && a.until > Date.now()) throw new HttpError(429, 'Too many attempts. Try again in a few minutes.');
-  if (ownerOnly() && !isOwner({ email: key })) throw new HttpError(403, CREDIT); // only the owner account can open the app
+  if (ownerOnly() && !canSignIn({ email: key })) throw new HttpError(403, CREDIT); // only the three allowed accounts can open the app
   const store = getStore();
   const user = await store.getUserByEmail(key);
   const valid = !!user && user.isActive && !!user.passwordHash && (await bcrypt.compare(String(password), user.passwordHash));

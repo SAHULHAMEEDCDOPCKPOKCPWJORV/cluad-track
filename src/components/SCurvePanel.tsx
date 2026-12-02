@@ -32,24 +32,25 @@ export function SCurvePanel({ curve, today, baseline, forecast, actualPct, heigh
     return withOrigin(build());
     function build() {
     // Each line stops on its own finish date (planned at the baseline finish, forecast at the forecast finish).
-    const pts = endLinesAtFinish(curve);
+    // The planned line never runs past the project's planned end date.
+    const pts = endLinesAtFinish(curve).map((p) => (baseline && p.date > baseline ? { ...p, planned: null } : p));
     if (mode === 'week')
       // Sundays, the reporting date, and the exact dates where a line finishes.
-      return pts.filter((p) => toDate(p.date).getUTCDay() === 0 || p.date === today || p.end).map((p) => ({ ...p, label: toDate(p.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit', timeZone: 'UTC' }) }));
-    // One point per month: each line's last value in that month (month end, the reporting date, or its finish date).
-    const m = new Map<string, Pt>();
-    const lastOf = { planned: new Map<string, number>(), actual: new Map<string, number>(), forecast: new Map<string, number>() };
-    for (const p of pts) {
-      const k = p.date.slice(0, 7);
-      m.set(k, p);
-      for (const s of ['planned', 'actual', 'forecast'] as const) if (p[s] != null) lastOf[s].set(k, p[s] as number);
+      return pts.filter((p) => toDate(p.date).getUTCDay() === 0 || p.date === today || p.date === baseline || p.end).map((p) => ({ ...p, label: toDate(p.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit', timeZone: 'UTC' }) }));
+    // Month ends, plus the reporting date (where the forecast starts from today's actual) and the exact dates
+    // where a line finishes (planned at the planned end date, forecast at the forecast finish).
+    const isMonthEnd = (d: string) => toDate(d).getUTCDate() === new Date(Date.UTC(toDate(d).getUTCFullYear(), toDate(d).getUTCMonth() + 1, 0)).getUTCDate();
+    return pts
+      .filter((p) => isMonthEnd(p.date) || p.date === today || p.date === baseline || p.end)
+      .map((p) => ({ ...p, label: isMonthEnd(p.date) && !p.end && p.date !== today && p.date !== baseline
+        ? toDate(p.date).toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' })
+        : toDate(p.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit', timeZone: 'UTC' }) }));
     }
-    return [...m.entries()].map(([k, p]) => ({ ...p, planned: lastOf.planned.get(k) ?? null, actual: lastOf.actual.get(k) ?? null, forecast: lastOf.forecast.get(k) ?? null, label: toDate(`${k}-01`).toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' }) }));
-    }
-  }, [curve, mode, today]);
+  }, [curve, mode, today, baseline]);
   const plannedNow = plannedPct ?? [...curve].reverse().find((p) => p.date <= today)?.planned ?? 0;
   const todayLabel = data.find((p) => p.date && p.date >= today)?.label;
   const late = forecast > baseline;
+  const plannedEndLabel = baseline ? data.find((p) => p.date === baseline)?.label ?? data.find((p) => p.date && p.date >= baseline)?.label : undefined;
 
   return (
     <div className="sw-lift overflow-hidden rounded-2xl border border-dark-700 bg-[#0b111c]" style={accent ? { borderColor: `${accent}66`, boxShadow: `inset 0 3px 0 ${accent}` } : undefined}>
@@ -66,7 +67,7 @@ export function SCurvePanel({ curve, today, baseline, forecast, actualPct, heigh
       </div>
       <div className={compact ? 'px-1 pt-3' : 'px-3 pt-4'}>
         <ResponsiveContainer width="100%" height={height}>
-          <ComposedChart data={data} margin={{ top: 8, right: 20, left: -6, bottom: 0 }}>
+          <ComposedChart data={data} margin={{ top: plannedEndLabel ? 24 : 8, right: 20, left: -6, bottom: 0 }}>
             <CartesianGrid stroke="#1e283b" strokeDasharray="3 3" />
             <XAxis dataKey="label" stroke="#64748b" fontSize={11} tickLine={false} minTickGap={36} />
             <YAxis stroke="#64748b" fontSize={11} domain={[0, 100]} tickFormatter={(v) => `${v}%`} tickLine={false} width={46} />
@@ -75,6 +76,7 @@ export function SCurvePanel({ curve, today, baseline, forecast, actualPct, heigh
             <Line type="monotone" dataKey="planned" name="Planned Baseline %" stroke={BLUE} strokeWidth={2.5} dot={{ r: mode === 'month' ? 4 : 3, fill: BLUE }} isAnimationActive={anim} animationDuration={1200} animationEasing="ease-out" />
             <Line type="monotone" dataKey="actual" name="Actual Earned %" stroke={GREEN} strokeWidth={2.5} dot={{ r: mode === 'month' ? 4 : 3, fill: GREEN }} connectNulls={false} isAnimationActive={anim} animationDuration={1200} animationEasing="ease-out" />
             <Line type="monotone" dataKey="forecast" name="Forecast %" stroke={ORANGE} strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={anim} animationDuration={1200} animationEasing="ease-out" />
+            {plannedEndLabel && <ReferenceLine x={plannedEndLabel} stroke="#f59e0b" strokeWidth={1.5} strokeDasharray="6 3" label={{ value: `Planned End ${fmt(baseline)}`, fill: '#f59e0b', fontSize: 11, fontWeight: 700, position: 'top' }} />}
             {todayLabel && <ReferenceLine x={todayLabel} stroke="#34d399" strokeDasharray="2 3" label={{ value: 'Today', fill: '#34d399', fontSize: 11, position: 'insideTopRight' }} />}
           </ComposedChart>
         </ResponsiveContainer>
@@ -89,7 +91,7 @@ export function SCurvePanel({ curve, today, baseline, forecast, actualPct, heigh
             ]
           : [
               { l: 'Interval Precision', v: mode === 'week' ? 'Weekly Tracking' : 'Monthly Tracking', c: 'text-white' },
-              { l: 'Checkpoint Periods', v: `${data.filter((p) => p.date).length} ${mode === 'week' ? 'Weeks' : 'Months'}`, c: 'text-solar-gold' },
+              { l: 'Checkpoint Periods', v: `${mode === 'week' ? data.filter((p) => p.date && toDate(p.date).getUTCDay() === 0).length : new Set(data.filter((p) => p.date).map((p) => p.date.slice(0, 7))).size} ${mode === 'week' ? 'Weeks' : 'Months'}`, c: 'text-solar-gold' },
               { l: 'Approved Planned (today)', v: `${plannedNow.toFixed(2)}%`, c: 'text-blue-300' },
               { l: 'Verified Actual', v: `${actualPct.toFixed(2)}%`, c: 'text-emerald-300' },
             ]

@@ -57,3 +57,30 @@ test('"Physical progress %" (S-curve actual today) equals the overall progress K
   assert.equal(Math.round(sc.actualToday * 1000) / 1000, Math.round(earnedPct(mixed) * 1000) / 1000);
   assert.equal(Math.round(earnedPct(mixed) * 1000) / 1000, 50); // 30*100% + 50*40% + 0 + 20*0% = 50
 });
+
+// Forecast rule: unfinished work is projected forward from the reporting date, never left in the past.
+import { analyzeProject } from '../../src/lib/schedule';
+import { WorkCalendar } from '../../src/lib/calendar';
+{
+  const wc = new WorkCalendar([]); // Sundays are working days; no holidays
+  const today = '2026-12-02';
+  const f = [
+    act('D1', '2026-11-01', '2026-11-10', 10, 100, { actualStartDate: '2026-11-01', actualEndDate: '2026-11-10' }),
+    // 3% done, actual end typed in the past: 97% of 10 days = 10 days still to go, counted from today
+    act('D2', '2026-11-11', '2026-11-20', 10, 3, { actualStartDate: '2026-11-11', actualEndDate: '2026-11-19' }),
+    // not started, planned in the past: starts today
+    act('D3', '2026-11-15', '2026-11-24', 10, 0),
+    // in progress, actual end typed in the future: that date is the forecast
+    act('D4', '2026-11-20', '2026-12-05', 16, 50, { actualStartDate: '2026-11-20', actualEndDate: '2026-12-20' }),
+  ];
+  const an = analyzeProject(f, wc, today);
+  test('finished activity keeps its actual end as forecast', () => assert.equal(an.byId.get('D1')!.forecastEnd, '2026-11-10'));
+  test('partly done activity with a past actual end is projected from today', () => assert.equal(an.byId.get('D2')!.forecastEnd, wc.finishFrom(today, 10)));
+  test('overdue not-started activity starts today', () => {
+    assert.equal(an.byId.get('D3')!.forecastStart, today);
+    assert.equal(an.byId.get('D3')!.forecastEnd, wc.finishFrom(today, 10));
+  });
+  test('a future actual end date is used as the forecast', () => assert.equal(an.byId.get('D4')!.forecastEnd, '2026-12-20'));
+  test('no forecast finish is before the reporting date for open work', () =>
+    assert.ok(['D2', 'D3', 'D4'].every((id) => an.byId.get(id)!.forecastEnd >= today)));
+}

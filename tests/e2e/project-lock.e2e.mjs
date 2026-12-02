@@ -144,6 +144,22 @@ check('API responses carry request id + rate-limit headers + no-store', !!h.head
 const ready = await fetch(BASE + '/api/health?ready=1');
 check('readiness check (database reachable) -> 200', ready.status === 200);
 
+// ── The three accounts: management opens locked projects directly; plan@ / user@ need the password ──
+{
+  const L = (await admin.call('POST', '/api/projects', { name: `Locked ${RUN}`, capacityMw: 1, plannedStartDate: '2026-12-01', projectPassword: 'lock-pw' })).data.project?.id;
+  const mg = new Client();
+  check('management@swelectes.com signs in', (await mg.login('management@swelectes.com')).status === 200);
+  const g = await mg.call('GET', `/api/projects/${L}`);
+  check('management opens a password-protected project without its password', g.status === 200 && g.data.project?.unlocked === true && Array.isArray(g.data.activities));
+  const list = await mg.call('GET', '/api/projects');
+  check('management sees every project as open', (list.data.projects ?? []).filter((p) => p.locked).every((p) => p.unlocked === true));
+  for (const email of ['plan@swelectes.com', 'user@swelectes.com']) {
+    const c = new Client();
+    check(`${email} signs in`, (await c.login(email)).status === 200);
+    check(`${email} must enter the project password (423)`, (await c.call('GET', `/api/projects/${L}`)).status === 423);
+  }
+}
+
 for (const r of results) console.log(r.join('  '));
 const failed = results.filter((r) => r[0] === 'FAIL').length;
 console.log(`\n${results.length - failed}/${results.length} passed`);
