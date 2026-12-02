@@ -101,6 +101,19 @@ check('non-admin cannot approve holidays (403)', (await site.call('PATCH', '/api
 // ── Master Schedule sync ──
 // ── Master Schedule: an Actual End Date does not change the progress % ──
 {
+  // Weightage is frozen: changing dates/durations keeps every weight; adding an activity keeps the total at 100.
+  const wBefore = new Map(((await admin.call('GET', `/api/projects/${P}`)).data.activities ?? []).map((x) => [x.activityId, Number(x.weightage)]));
+  const W = civ[5].activityId;
+  let rw = await admin.call('PUT', `/api/projects/${P}/activities`, { activities: [{ activityId: W, plannedEndDate: add(civ[5].plannedEndDate, 9) }] });
+  const changedW = (rw.data.activities ?? []).filter((x) => Math.abs(Number(x.weightage) - (wBefore.get(x.activityId) ?? -1)) > 1e-6);
+  check('changing a duration keeps every weightage (frozen)', rw.status === 200 && changedW.length === 0, changedW.map((x) => x.activityId).join());
+  rw = await admin.call('PUT', `/api/projects/${P}/activities`, { activities: [{ activityId: `NEW-${RUN}`, activityName: 'Extra test activity', plannedDuration: 5, section: 'CIVIL AND SITE EXECUTION' }] });
+  const sumW = (rw.data.activities ?? []).reduce((x, a) => x + Number(a.weightage), 0);
+  const newW = (rw.data.activities ?? []).find((x) => x.activityId === `NEW-${RUN}`);
+  check('adding an activity: it gets a share and the total stays 100', rw.status === 200 && Number(newW?.weightage) > 0 && Math.abs(sumW - 100) < 0.05, `${newW?.weightage} ${sumW}`);
+  rw = await admin.call('PUT', `/api/projects/${P}/activities`, { deleteIds: [`NEW-${RUN}`], activities: [] });
+  check('removing it: total back to 100', rw.status === 200 && Math.abs((rw.data.activities ?? []).reduce((x, a) => x + Number(a.weightage), 0) - 100) < 0.05);
+  check('Re-plan from logic is refused', (await admin.call('PUT', `/api/projects/${P}/activities`, { action: 'reschedule', activities: [] })).status === 400);
   // Sundays count in durations: Sat → Mon = 3 days; Sunday alone = 1 day.
   const Y = civ[4].activityId;
   let sat = today; while (dow(sat) !== 6) sat = add(sat, 1);

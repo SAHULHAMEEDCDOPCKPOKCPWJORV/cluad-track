@@ -60,6 +60,8 @@ export function fitSchedule(acts: Activity[], cal: WorkCalendar, start: string, 
     const pe = a.isMilestone ? ps : (() => { const e = addDays(start, Math.round(diffDays(s0, a.plannedEndDate) * f)); return e < ps ? ps : e; })();
     return { ...a, plannedStartDate: ps, plannedEndDate: pe, plannedDuration: a.isMilestone ? 0 : cal.countWorking(ps, pe) };
   });
+  // Weightage stays as it is (frozen); a schedule without weightage gets weights from durations.
+  if (out.some((a) => Number(a.weightage) > 0)) return out;
   const w = computeWeights(out);
   return out.map((a, i) => ({ ...a, weightage: w[i] }));
 }
@@ -328,8 +330,27 @@ export async function updateActivities(
     logs.push(audit(u, { action: 'REBASELINED', projectId, projectName: project.name, newValue: 'Baseline = current plan' }));
   }
 
-  // Weights + derived status/delay for the whole project
-  const weights = computeWeights(list);
+  // Weightage is frozen: every activity keeps its weightage when dates, durations or progress change.
+  // Only when activities are added or removed are the weights rescaled so the total stays 100 (a new
+  // activity gets its share by planned duration). A project with no weightage yet gets weights from durations.
+  const existingIds = new Set(current.map((a) => a.activityId));
+  const explicitW = new Set((patches ?? []).filter((p) => p && 'weightage' in p).map((p) => str(p.activityId, 40).toUpperCase()));
+  const isNew = (a: Activity) => !existingIds.has(a.activityId) && !explicitW.has(a.activityId);
+  const durOf = (l: Activity[]) => l.reduce((x, a) => x + (a.isMilestone ? 0 : Math.max(0, a.plannedDuration)), 0);
+  let weights: number[];
+  if (!list.some((a) => Number(a.weightage) > 0)) weights = computeWeights(list);
+  else {
+    const fresh = list.filter(isNew);
+    const share = fresh.length ? (durOf(fresh) / Math.max(1, durOf(list))) * 100 : 0;
+    const keptSum = list.filter((a) => !isNew(a)).reduce((x, a) => x + Math.max(0, Number(a.weightage) || 0), 0);
+    const freshW = computeWeights(fresh);
+    const rescale = fresh.length > 0 || deleteIds.length > 0;
+    weights = list.map((a) => {
+      if (isNew(a)) return Math.round(((freshW[fresh.indexOf(a)] * share) / 100) * 10000) / 10000;
+      const w = Math.max(0, Number(a.weightage) || 0);
+      return rescale && keptSum > 0 ? Math.round(((w / keptSum) * (100 - share)) * 10000) / 10000 : w;
+    });
+  }
   list = list.map((a, i) => {
     if (Math.abs((a.weightage ?? 0) - weights[i]) > 1e-6) touched.add(a.activityId);
     return { ...a, weightage: weights[i] };
