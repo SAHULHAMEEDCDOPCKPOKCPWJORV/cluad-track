@@ -136,12 +136,19 @@ export function Sparkline({ values, color = C.amber, height = 28 }: { values: nu
 
 export function HBars({ data, height, keys, max, unit = '%' }: { data: Record<string, string | number>[]; height?: number; keys: { key: string; name: string; color: string }[]; max?: number; unit?: string }) {
   const anim2 = !useReducedMotion();
+  // Category names on one line (long names shortened with …; the full name is in the tooltip).
+  const tick = (p: { x?: number | string; y?: number | string; payload?: { value?: unknown } }) => {
+    const x = Number(p.x), y = Number(p.y);
+    const v = String(p.payload?.value ?? '');
+    const t = v.length > 26 ? `${v.slice(0, 25)}…` : v;
+    return <text x={x} y={y} dy={4} textAnchor="end" fontSize={11} fill="rgb(var(--sl-300))"><title>{v}</title>{t}</text>;
+  };
   return (
-    <ResponsiveContainer width="100%" height={height ?? Math.max(160, data.length * 34 + 40)}>
-      <BarChart data={data} layout="vertical" margin={{ top: 4, right: 16, left: 4, bottom: 0 }} barGap={2}>
+    <ResponsiveContainer width="100%" height={height ?? Math.max(160, data.length * 40 + 50)}>
+      <BarChart data={data} layout="vertical" margin={{ top: 4, right: 16, left: 8, bottom: 0 }} barGap={2}>
         <CartesianGrid stroke={C.grid} strokeDasharray="3 3" horizontal={false} />
         <XAxis type="number" {...axis} domain={[0, max ?? 'auto']} tickFormatter={(v) => `${v}${unit}`} />
-        <YAxis type="category" dataKey="name" {...axis} width={150} tick={{ fontSize: 11, fill: '#cbd5e1' }} />
+        <YAxis type="category" dataKey="name" {...axis} width={215} interval={0} tick={tick} />
         <Tooltip {...tooltipStyle} cursor={{ fill: '#ffffff08' }} formatter={(v) => `${Number(v).toFixed(1)}${unit}`} />
         <Legend wrapperStyle={{ fontSize: 12 }} />
         {keys.map((k) => (

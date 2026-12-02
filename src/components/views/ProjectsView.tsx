@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { useApp, statusPill } from '../AppShell';
 import { Card, Button, C, Modal, Input, Select, Empty, SERIES, Field } from '../ui';
 import { Donut, Legendish, VBars } from '../charts';
-import { Logo, PageHeader } from '../Brand';
+import { PageHeader } from '../Brand';
 import { api } from '@/lib/api';
 import type { Project } from '@/lib/types';
 import { PROJECT_STATUSES, PROJECT_TYPES } from '@/lib/types';
@@ -327,7 +327,6 @@ export function ProjectPasswordModal({ project, onClose }: { project: Project; o
 function SetupTitle({ edit }: { edit: boolean }) {
   return (
     <div className="flex items-center gap-4">
-      <Logo size="sm" />
       <div><div className="text-lg font-bold text-white">{edit ? 'Edit Project Setup' : 'New Project Setup'}</div><div className="text-xs font-normal text-slate-400">SWELECT Project Control • Master Parameters &amp; Working Calendar</div></div>
     </div>
   );

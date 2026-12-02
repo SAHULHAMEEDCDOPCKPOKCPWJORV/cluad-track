@@ -14,7 +14,7 @@ import { analyzeProject, buildSCurve, computeKpis, historyFromAudit, summarizeBy
 import { generateReport } from '@/lib/report';
 import { canEditModule, canSeeActivity, canView, hasFullAccess, type ModuleKey } from '@/lib/access';
 import { Button, Field, Input, Modal, Spinner } from './ui';
-import { Logo } from './Brand';
+import { Logo, SidebarLogo } from './Brand';
 import LoginView from './views/LoginView';
 import Dashboard from './views/Dashboard';
 import GanttView from './views/GanttView';
@@ -373,7 +373,7 @@ function Workspace({ user, storeKind, onLogout, onUser }: { user: SessionUser; s
         {/* Sidebar */}
         <aside className={clsx('fixed inset-y-0 left-0 z-40 mt-1 flex w-72 flex-col border-r border-dark-700 bg-[#0a0e16] transition-transform lg:translate-x-0', navOpen ? 'translate-x-0' : '-translate-x-full')}>
           <div className="border-b border-dark-700 px-5 pb-4 pt-5">
-            <div className="flex justify-center rounded-xl bg-white py-3"><Logo size="md" /></div>
+            <SidebarLogo />
             <div className="mt-3 flex items-center justify-between">
               <span className="font-mono text-[11px] font-bold tracking-[0.15em] text-solar-gold">SWELECT WORKSPACE</span>
               <span className="h-2 w-2 rounded-full bg-brand-emerald" />
@@ -426,7 +426,8 @@ function Workspace({ user, storeKind, onLogout, onUser }: { user: SessionUser; s
         <div className="flex min-w-0 flex-col pt-1 lg:pl-72">
           <header className="sticky top-1 z-20 flex flex-wrap items-center gap-2 border-b border-dark-700 bg-[#0a0e16]/95 px-3 py-2 backdrop-blur sm:gap-2.5 sm:px-4 sm:py-3 lg:px-6">
             <button className="rounded p-1.5 text-slate-300 hover:bg-dark-800 lg:hidden" onClick={() => setNavOpen(true)} aria-label="Menu"><Menu className="h-5 w-5" /></button>
-            <Logo size="sm" />
+            {/* Phones / small screens only, where the sidebar (with the logo) is hidden. */}
+            <span className="lg:hidden"><Logo size="sm" /></span>
             <span className="hidden text-sm font-bold text-white sm:inline">{current.label}</span>
             {onProjectPage && projects.length > 0 && (
               <div className="order-last flex w-full items-center gap-2 sm:order-none sm:w-auto">

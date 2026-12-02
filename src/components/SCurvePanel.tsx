@@ -54,8 +54,8 @@ export function SCurvePanel({ curve, today, baseline, forecast, actualPct, heigh
   return (
     <div className="sw-lift overflow-hidden rounded-2xl border border-dark-700 bg-[#0b111c]" style={accent ? { borderColor: `${accent}66`, boxShadow: `inset 0 3px 0 ${accent}` } : undefined}>
       <div className={clsx('flex flex-wrap items-start justify-between gap-3 border-b border-dark-700', compact ? 'px-4 py-3' : 'px-5 py-4')} style={accent ? { background: `linear-gradient(180deg, ${accent}22, transparent)` } : undefined}>
-        <div className="min-w-0">
-          <h3 className={clsx('flex items-center gap-2 font-bold text-white', compact && 'text-sm')}><TrendingUp className="h-5 w-5 shrink-0" style={{ color: accent ?? 'rgb(var(--ac-500))' }} /><span className="truncate">{title}</span>{badge}</h3>
+        <div className={clsx('min-w-0', forcedMode && 'w-full')}>
+          <h3 className={clsx('flex items-center gap-2 font-bold text-white', compact && 'text-sm')}><TrendingUp className="h-5 w-5 shrink-0" style={{ color: accent ?? 'rgb(var(--ac-500))' }} /><span className="flex min-w-0 flex-1 items-center gap-2 truncate">{title}</span>{badge}</h3>
           <p className="mt-1 font-mono text-xs text-slate-400">Baseline Target: <b className="text-solar-gold">{fmt(baseline)}</b> <span className="mx-1 text-slate-600">|</span> Forecast: <b className={late ? 'text-rose-300' : 'text-emerald-300'}>{fmt(forecast)}</b></p>
         </div>
         {!forcedMode && <div className="flex rounded-lg border border-dark-600 bg-dark-900 p-1">

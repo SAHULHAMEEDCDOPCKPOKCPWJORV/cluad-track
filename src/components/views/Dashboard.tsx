@@ -87,7 +87,7 @@ const tiles = [
 
 return (
 <div className="space-y-5">
-<PageHeader title="Project Dashboard" badge={`${project!.capacityMw} MW • ${k.total} Work Packages`} subtitle={`${project!.name} • ${[project!.village, project!.district, project!.state].filter(Boolean).join(', ')} • ${fmt(project!.plannedStartDate)} to ${fmt(project!.plannedEndDate)}`} />
+<PageHeader title="Project Dashboard" badge={`${project!.capacityMw} MW • ${k.total} Work Packages`} subtitle={[project!.name, [project!.village, project!.district, project!.state].filter(Boolean).join(', '), `${fmt(project!.plannedStartDate)} to ${fmt(project!.plannedEndDate)}`].filter(Boolean).join(' • ')} />
 {/* Health hero */}
 <div className="grid gap-4 xl:grid-cols-4">
 <div className="relative overflow-hidden rounded-xl border border-dark-700 bg-gradient-to-br from-dark-800 via-dark-850 to-dark-900 p-5 xl:col-span-1">
@@ -107,7 +107,7 @@ return (
 {/* 13 KPIs */}
 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7">
 {tiles.map((t, ti) => (
-<div key={t.label} style={{ ['--i' as string]: ti }} title={'hint' in t ? (t as { hint?: string }).hint : undefined} className="sw-rise sw-lift flex items-center gap-3 rounded-xl border border-dark-700 bg-dark-850/80 p-3">
+<div key={t.label} style={{ ['--i' as string]: ti }} title={'hint' in t ? (t as { hint?: string }).hint : undefined} className={`sw-rise sw-lift flex min-h-[84px] items-center gap-3 rounded-xl border border-dark-700 bg-dark-850/80 p-3 ${ti === tiles.length - 1 && tiles.length % 7 === 6 ? '2xl:col-span-2' : ''}`}>
 {t.ring != null ? (
 <div className="relative">
 <Ring value={t.ring} color={t.color} />
@@ -117,9 +117,9 @@ return (
 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full" style={{ background: `${t.color}22`, color: t.color }}>{t.icon}</div>
 )}
 <div className="min-w-0">
-<div className="truncate text-[10px] uppercase tracking-wide text-slate-400">{t.label}</div>
-<div className={`truncate font-bold text-white ${String(t.value).length > 8 ? 'text-sm' : 'text-lg'}`}>{'num' in t && t.num !== undefined ? <CountUp value={t.num} decimals={t.dec ?? 0} prefix={'plus' in t && t.num > 0 ? '+' : ''} suffix={'suf' in t ? t.suf : ''} /> : t.value}</div>
-{t.sub && <div className="truncate text-[10px]" style={{ color: t.color }}>{t.sub}</div>}
+<div className="text-[10px] uppercase leading-tight tracking-wide text-slate-400">{t.label}</div>
+<div className={`whitespace-nowrap font-bold text-white ${String(t.value).length > 8 ? 'text-sm' : 'text-lg'}`}>{'num' in t && t.num !== undefined ? <CountUp value={t.num} decimals={t.dec ?? 0} prefix={'plus' in t && t.num > 0 ? '+' : ''} suffix={'suf' in t ? t.suf : ''} /> : t.value}</div>
+{t.sub && <div className="text-[10px] leading-tight" style={{ color: t.color }}>{t.sub}</div>}
 </div>
 </div>
 ))}
@@ -260,7 +260,7 @@ return (
 </div>
 
 <Card title="Department Scoreboard">
-<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
 {m.depts.map((d) => (
 <div key={d.key} className="rounded-lg border border-dark-700 bg-dark-900 p-3">
 <div className="flex items-center justify-between">
