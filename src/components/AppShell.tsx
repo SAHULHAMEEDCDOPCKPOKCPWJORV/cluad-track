@@ -13,7 +13,7 @@ import { WorkCalendar, todayIso } from '@/lib/calendar';
 import { analyzeProject, buildSCurve, computeKpis, historyFromAudit, summarizeBy, validateModel, type GroupSummary, type Kpis, type ProgressHistory, type ProjectAnalysis, type SPoint, type ValidationReport } from '@/lib/schedule';
 import { generateReport } from '@/lib/report';
 import { canEditModule, canSeeActivity, canView, hasFullAccess, type ModuleKey } from '@/lib/access';
-import { Button, Field, Input, Modal, Spinner } from './ui';
+import { Button, Field, Input, Modal, SecretInput, Spinner } from './ui';
 import { Logo, SidebarLogo } from './Brand';
 import LoginView from './views/LoginView';
 import Dashboard from './views/Dashboard';
@@ -563,9 +563,9 @@ function PasswordModal({ open, forced, onClose, onDone }: { open: boolean; force
     <Modal open={open} onClose={forced ? () => undefined : onClose} title={forced ? 'Set your own password' : 'Change password'}>
       {forced && <p className="mb-4 rounded-lg bg-solar-amber/10 p-3 text-sm text-solar-gold">You signed in with a temporary password. Choose a new one to continue editing.</p>}
       <div className="space-y-3">
-        <Field label="Current password"><Input type="password" value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" /></Field>
-        <Field label="New password" hint="At least 8 characters with letters and numbers"><Input type="password" value={np} onChange={(e) => setNp(e.target.value)} autoComplete="new-password" /></Field>
-        <Field label="Confirm new password"><Input type="password" value={np2} onChange={(e) => setNp2(e.target.value)} autoComplete="new-password" /></Field>
+        <Field label="Current password"><SecretInput value={cur} onValue={setCur} /></Field>
+        <Field label="New password" hint="At least 8 characters with letters and numbers"><SecretInput value={np} onValue={setNp} /></Field>
+        <Field label="Confirm new password"><SecretInput value={np2} onValue={setNp2} /></Field>
         {err && <p className={isCredit(err) ? 'text-base font-extrabold text-brand-rose' : 'text-sm text-brand-rose'}>{err}</p>}
         <div className="flex justify-end gap-2 pt-2">
           {!forced && <Button variant="ghost" onClick={onClose}>Cancel</Button>}

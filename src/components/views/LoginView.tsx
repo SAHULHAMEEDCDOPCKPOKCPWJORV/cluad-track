@@ -5,7 +5,7 @@ import { Lock, Mail, ShieldCheck, Eye, EyeOff, Sun, CalendarRange, BarChart3, Ac
 import { api } from '@/lib/api';
 import type { SessionUser } from '@/lib/types';
 import { DEPARTMENTS, DEPARTMENT_NAMES } from '@/lib/types';
-import { Button, Input, DEPT_COLORS } from '../ui';
+import { Button, Input, SecretInput, DEPT_COLORS } from '../ui';
 
 type GoogleId = {
   accounts: { id: { initialize: (o: Record<string, unknown>) => void; renderButton: (el: HTMLElement, o: Record<string, unknown>) => void } };
@@ -164,7 +164,7 @@ export default function LoginView({ onLogin, error }: { onLogin: (u: SessionUser
               <span className="mb-1.5 flex justify-between text-xs font-semibold text-slate-300">Password<span className="font-normal text-slate-500">Forgot? Ask the Planning admin</span></span>
               <div className="relative">
                 <Lock className="absolute left-3.5 top-3 h-4 w-4 text-slate-500" />
-                <Input type={show ? 'text' : 'password'} required value={password} onChange={(e) => setPassword(e.target.value)} className="h-11 rounded-xl pl-10 pr-10" autoComplete="current-password" />
+                <SecretInput reveal={show} required value={password} onValue={setPassword} className="h-11 rounded-xl pl-10 pr-10" aria-label="Password" />
                 <button type="button" onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'} className="absolute right-3 top-3 text-slate-500 hover:text-slate-200">{show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
               </div>
             </label>

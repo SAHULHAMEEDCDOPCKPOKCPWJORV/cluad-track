@@ -77,7 +77,7 @@ export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
  * browser cannot fill in a saved password and does not offer to save one.
  */
 const DOT = '\u2022';
-export function SecretInput({ value, onValue, className, onKeyDown, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'name' | 'autoComplete' | 'value' | 'onChange' | 'defaultValue'> & { value: string; onValue: (v: string) => void }) {
+export function SecretInput({ value, onValue, className, onKeyDown, reveal = false, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'name' | 'autoComplete' | 'value' | 'onChange' | 'defaultValue'> & { value: string; onValue: (v: string) => void; /** show the typed text (eye button) */ reveal?: boolean }) {
   const [name] = useState(() => `pp-${Math.random().toString(36).slice(2, 10)}`);
   // Browsers with CSS dot masking keep the text in the box (phone keyboards work normally); others get a
   // box that only ever holds dots. Neither is a browser password field, so nothing is filled in or saved.
@@ -104,13 +104,13 @@ export function SecretInput({ value, onValue, className, onKeyDown, ...props }: 
       data-1p-ignore="true"
       data-bwignore="true"
       data-form-type="other"
-      value={css ? value : DOT.repeat(value.length)}
-      style={css ? ({ ...props.style, WebkitTextSecurity: 'disc' } as Record<string, string>) : props.style}
+      value={css || reveal ? value : DOT.repeat(value.length)}
+      style={css ? ({ ...props.style, WebkitTextSecurity: reveal ? 'none' : 'disc' } as Record<string, string>) : props.style}
       onKeyDown={onKeyDown}
       onCopy={(e) => e.preventDefault()}
       onCut={(e) => e.preventDefault()}
       onChange={(e) => {
-        if (css) { onValue(e.target.value); return; }
+        if (css || reveal) { onValue(e.target.value); return; }
         const shown = e.target.value;
         const at = e.target.selectionStart ?? shown.length;
         const kept = [...shown].filter((c) => c === DOT).length;
