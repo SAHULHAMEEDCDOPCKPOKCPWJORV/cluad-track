@@ -211,13 +211,10 @@ export async function exportPdf(x: ExportCtx) {
       const cw = chip(String(i + 1), cx + 4, cy + 7.5, color, { size: 8 });
       const nfs = w < 80 ? 7.3 : 8.5;
       doc.setFont('helvetica', 'bold'); doc.setFontSize(nfs);
-      const all = doc.splitTextToSize(clean(s.key), w - cw - 29) as string[];
+      const all = doc.splitTextToSize(clean(s.key), w - cw - 10) as string[];
       const name = all.slice(0, 2);
-      if (all.length > 2) { let l2 = `${name[1]}…`; while (doc.getTextWidth(l2) > w - cw - 29 && l2.length > 2) l2 = `${l2.slice(0, -2)}…`; name[1] = l2; }
+      if (all.length > 2) { let l2 = `${name[1]}…`; while (doc.getTextWidth(l2) > w - cw - 10 && l2.length > 2) l2 = `${l2.slice(0, -2)}…`; name[1] = l2; }
       name.forEach((ln, j) => text(ln, cx + 6 + cw, cy + 7.6 + j * (nfs * 0.42), { size: nfs, bold: true }));
-      const spi = cr.plannedToday > 0 ? cr.actualToday / cr.plannedToday : null;
-      const spiHex = spi == null ? '#94a3b8' : spi >= 0.95 ? GREEN : spi >= 0.8 ? AMBER : ROSE;
-      chip(`SPI ${spi == null ? 'n/a' : spi.toFixed(2)}`, cx + w - 19, cy + 7.5, spiHex);
       const rs = Math.min(h - 22, w * 0.36);
       const ringY = cy + 13 + (h - 22 - rs) / 2;
       doc.addImage(ringPng(cr.actualToday, cr.plannedToday, color, { size: rs * PX }), 'PNG', cx + 4, ringY, rs, rs, undefined, 'FAST');
@@ -251,13 +248,10 @@ export async function exportPdf(x: ExportCtx) {
       card(cx, cy, w, h, color);
       doc.setFillColor(...mix(color, 0.9)); doc.rect(cx + 0.3, cy + 1.6, w - 0.6, 9.4, 'F');
       const cw = chip(String(i + 1), cx + 3, cy + 6.6, color, { size: 7.5 });
-      const spi = cr.plannedToday > 0 ? cr.actualToday / cr.plannedToday : null;
-      const spiHex = spi == null ? '#94a3b8' : spi >= 0.95 ? GREEN : spi >= 0.8 ? AMBER : ROSE;
       doc.setFont('helvetica', 'bold'); doc.setFontSize(7.8);
       let nm = clean(s.key);
-      while (doc.getTextWidth(nm) > w - cw - 24 && nm.length > 4) nm = `${nm.slice(0, -2)}…`;
+      while (doc.getTextWidth(nm) > w - cw - 8 && nm.length > 4) nm = `${nm.slice(0, -2)}…`;
       text(nm, cx + 5 + cw, cy + 6.6, { size: 7.8, bold: true, color: rgb(color).map((c) => Math.round(c * 0.75)) as RGB });
-      chip(`SPI ${spi == null ? 'n/a' : spi.toFixed(2)}`, cx + w - 17, cy + 6.6, spiHex, { size: 6.5 });
       text(`Baseline: ${fmt(cr.baselineTarget)}   |   Forecast: ${fmt(cr.forecastDate)}`, cx + 3, cy + 10, { size: 6.3, color: MUTED });
       const pts = chartPoints(curve, { mode: 'week', today, baseline: cr.baselineTarget });
       const chartH = h - 11.5 - 8;
