@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { runDaily } from '@/server/automation';
+import { makeBackup } from '@/server/backup';
 import { getSetting } from '@/server/db';
 
 export const maxDuration = 300;
@@ -23,6 +24,9 @@ export async function GET(req: Request) {
     const last = await getSetting<{ at?: string } | null>('automation.lastRun', null);
     if (last?.at && Date.now() - Date.parse(last.at) < 20 * 3600_000) return NextResponse.json({ ok: true, skipped: 'already ran in the last 20 hours' });
   }
+  // Nightly backup of all project data first, so it is made even if the rest of the job fails.
+  let backup: string;
+  try { backup = (await makeBackup('auto', 'Automatic (daily)')).id; } catch (e) { backup = `failed: ${(e as Error).message}`; }
   const summary = await runDaily({ sendEmails: true });
-  return NextResponse.json({ ok: true, at: summary.at, seconds: summary.seconds }, { headers: { 'Cache-Control': 'no-store' } });
+  return NextResponse.json({ ok: true, at: summary.at, seconds: summary.seconds, backup }, { headers: { 'Cache-Control': 'no-store' } });
 }

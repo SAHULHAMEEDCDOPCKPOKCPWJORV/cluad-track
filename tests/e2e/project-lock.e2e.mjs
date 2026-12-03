@@ -194,6 +194,30 @@ check('readiness check (database reachable) -> 200', ready.status === 200);
   check('user@ cannot open User Management (403)', (await us.call('GET', '/api/users')).status === 403);
   check('user@ cannot open Access Control (403)', (await us.call('GET', '/api/access')).status === 403);
   check('user@ still gets progress history for the S-curve', (await us.call('GET', `/api/audit?projectId=${L}&field=progressPercent`)).status === 200);
+  // ── Backup & Restore (full-rights account only) ──
+  {
+    await admin.call('POST', `/api/projects/${L}/unlock`, { password: 'lock-pw' });
+    const before = (await admin.call('GET', `/api/projects/${L}`)).data.activities;
+    const target = before[0];
+    const bk = await admin.call('POST', '/api/backups');
+    check('Backup now makes a backup (201)', bk.status === 201 && bk.data.backup?.summary?.projects?.some((p) => p.id === L));
+    const list = await admin.call('GET', '/api/backups');
+    check('backups are listed', list.status === 200 && list.data.backups.some((b) => b.id === bk.data.backup.id));
+    const dl = await admin.call('GET', `/api/backups/${bk.data.backup.id}`);
+    check('a backup downloads as a backup file', dl.status === 200 && dl.data.app === 'SWELECT Project Control' && Array.isArray(dl.data.projects));
+    await admin.call('PUT', `/api/projects/${L}/activities`, { action: 'edit', activities: [{ activityId: target.activityId, remarks: 'changed after backup', progressPercent: 77 }] });
+    check('restore needs confirmation (400)', (await admin.call('POST', `/api/backups/${bk.data.backup.id}/restore`, { projectId: L })).status === 400);
+    const rs = await admin.call('POST', `/api/backups/${bk.data.backup.id}/restore`, { projectId: L, confirm: true });
+    check('restore a project (200) and a safety backup is made', rs.status === 200 && rs.data.safety?.kind === 'pre-restore');
+    const after = (await admin.call('GET', `/api/projects/${L}`)).data.activities.find((x) => x.activityId === target.activityId);
+    check('restored activity is back as it was in the backup', after && after.remarks === target.remarks && Number(after.progressPercent) === Number(target.progressPercent));
+    const up = await admin.call('POST', '/api/backups/import', dl.data);
+    check('an uploaded backup file is accepted (201)', up.status === 201 && up.data.backup?.kind === 'uploaded');
+    check('a wrong file is refused (400)', (await admin.call('POST', '/api/backups/import', { hello: 1 })).status === 400);
+    check('user@ cannot see backups (403)', (await us.call('GET', '/api/backups')).status === 403);
+    const vo = new Client(); await vo.login('admin@swelectes.com');
+    check('admin@ (view only) cannot see or make backups (403)', (await vo.call('GET', '/api/backups')).status === 403 && (await vo.call('POST', '/api/backups')).status === 403);
+  }
   const me = (await us.call('GET', '/api/auth/me')).data.user;
   check('user@ session is not an Admin', me?.role !== 'Admin' && me?.canEdit === true);
 }

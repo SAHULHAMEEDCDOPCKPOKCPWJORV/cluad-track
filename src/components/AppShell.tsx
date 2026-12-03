@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
 import {
-  LayoutGrid, GanttChartSquare, FileSpreadsheet, AlertCircle, FolderOpen, CalendarDays, History, Users, LogOut, KeyRound, Menu, PanelLeftClose, PanelLeftOpen,
+  DatabaseBackup, LayoutGrid, GanttChartSquare, FileSpreadsheet, AlertCircle, FolderOpen, CalendarDays, History, Users, LogOut, KeyRound, Menu, PanelLeftClose, PanelLeftOpen,
   CheckCircle2, XCircle, Lock, SlidersHorizontal, Zap, Cloud, Save, FileText, Loader2, Home, HardHat, Newspaper, ShieldCheck, BarChart3, Users2, Plug, UserCog,
 } from 'lucide-react';
 import { api, ApiError, type LiveChange, type ProjectSummary } from '@/lib/api';
@@ -32,8 +32,9 @@ import SocialView from './views/SocialView';
 import LeadsView from './views/LeadsView';
 import SettingsView from './views/SettingsView';
 import AccessView from './views/AccessView';
+import BackupView from './views/BackupView';
 
-export type View = 'home' | 'projects' | 'setup' | 'schedule' | 'gantt' | 'dashboard' | 'manpower' | 'delays' | 'calendar' | 'news' | 'reputation' | 'social' | 'leads' | 'users' | 'audit' | 'access' | 'settings';
+export type View = 'home' | 'projects' | 'setup' | 'schedule' | 'gantt' | 'dashboard' | 'manpower' | 'delays' | 'calendar' | 'news' | 'reputation' | 'social' | 'leads' | 'users' | 'audit' | 'access' | 'backup' | 'settings';
 
 export interface Model {
   cal: WorkCalendar;
@@ -100,6 +101,7 @@ const NAV: NavItem[] = [
   { view: 'users', label: 'User Management', icon: <Users className="h-[18px] w-[18px]" />, group: 'Admin' },
   { view: 'audit', label: 'Activity History', icon: <History className="h-[18px] w-[18px]" />, group: 'Admin' },
   { view: 'access', label: 'Access Control', icon: <UserCog className="h-[18px] w-[18px]" />, group: 'Admin' },
+  { view: 'backup', label: 'Backup & Restore', icon: <DatabaseBackup className="h-[18px] w-[18px]" />, group: 'Admin' },
   { view: 'settings', label: 'Connections & Settings', icon: <Plug className="h-[18px] w-[18px]" />, group: 'Admin' },
 ];
 /** The MarCom section (MarCom Home, Solar News, Reputation, Social Media, Leads) is hidden. Set to true to show it again. */
@@ -114,7 +116,7 @@ const PROJECT_VIEWS: View[] = ['projects', 'setup', 'schedule', 'gantt', 'dashbo
 /** Which access-control area each page belongs to (null = Home / admin-only pages). */
 const moduleOf = (v: View): ModuleKey | null =>
   v === 'manpower' ? 'manpower' : PROJECT_VIEWS.includes(v) ? 'projects' : v === 'news' || v === 'reputation' || v === 'social' || v === 'leads' || v === 'users' || v === 'audit' ? v : null;
-const allowed = (u: SessionUser, v: View) => (v === 'settings' || v === 'access' ? u.role === 'Admin' : v === 'home' || canView(u, moduleOf(v)!));
+const allowed = (u: SessionUser, v: View) => (v === 'backup' ? u.role === 'Admin' && u.canEdit : v === 'settings' || v === 'access' ? u.role === 'Admin' : v === 'home' || canView(u, moduleOf(v)!));
 
 const STATUS_PILL: Record<string, string> = { Planning: 'text-violet-300 border-violet-400/40 bg-violet-500/10', 'In Progress': 'text-blue-300 border-blue-400/40 bg-blue-500/10', 'On Hold': 'text-emerald-300 border-emerald-400/40 bg-emerald-500/10', Completed: 'text-emerald-300 border-emerald-400/40 bg-emerald-500/10' };
 export const statusPill = (s: string) => STATUS_PILL[s] ?? 'text-slate-300 border-slate-500/40 bg-slate-500/10';
@@ -361,7 +363,7 @@ function Workspace({ user, storeKind, onLogout, onUser }: { user: SessionUser; s
       : <Spinner label="Loading project schedule…" />;
   else
     body = {
-      home: <HomeView />, news: <NewsView />, reputation: <ReputationView />, social: <SocialView />, leads: <LeadsView />, settings: <SettingsView />, access: <AccessView />,
+      home: <HomeView />, news: <NewsView />, reputation: <ReputationView />, social: <SocialView />, leads: <LeadsView />, settings: <SettingsView />, access: <AccessView />, backup: <BackupView />,
       projects: <ProjectsView />, setup: <ProjectSetupPage />, schedule: <ScheduleSheet />, gantt: <GanttView />, dashboard: <Dashboard />,
       manpower: <ManpowerView />, delays: <DelaysView />, calendar: <CalendarView />, users: <UsersView />, audit: <AuditView />,
     }[current.view];

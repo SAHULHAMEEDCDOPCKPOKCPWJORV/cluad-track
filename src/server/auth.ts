@@ -135,7 +135,7 @@ async function blockViewOnlyWrites(req: unknown) {
   if (!(req instanceof Request)) return;
   const url = new URL(req.url), path = url.pathname, read = req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS';
   if (READ_ONLY_POSTS.some((r) => r.test(path))) return;
-  if (read && !/^\/api\/(users|access|settings|audit)\b/.test(path)) return;
+  if (read && !/^\/api\/(users|access|settings|audit|backups)\b/.test(path)) return;
   const u = await currentUser().catch(() => null);
   if (!u) return;
   if (!read && isViewOnly(u)) throw new HttpError(403, 'This account can only view. It cannot change any data.');
@@ -144,7 +144,7 @@ async function blockViewOnlyWrites(req: unknown) {
 
 /** What an actual-only account (user@) may not reach: admin pages, project set-up and planning changes. */
 function actualsOnlyBlocked(method: string, path: string, q: URLSearchParams): boolean {
-  if (/^\/api\/(users|access|settings|automation|company-holidays)\b/.test(path)) return true;
+  if (/^\/api\/(users|access|settings|automation|company-holidays|backups)\b/.test(path)) return true;
   // Activity History is hidden; the progress history that feeds the S-curve and report stays readable.
   if (path === '/api/audit') return !(q.get('field') === 'progressPercent' && q.get('projectId'));
   if (method === 'GET') return false;

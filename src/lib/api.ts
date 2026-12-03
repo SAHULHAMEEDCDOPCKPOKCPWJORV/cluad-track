@@ -66,6 +66,10 @@ async function req<T>(url: string, init?: RequestInit & { json?: unknown }): Pro
   return data as T;
 }
 
+export interface BackupMeta {
+  id: string; createdAt: string; kind: 'auto' | 'manual' | 'uploaded' | 'pre-restore'; createdBy: string; sizeBytes: number;
+  summary: { projects: { id: string; name: string; projectCode?: string; activities: number }[]; activities: number; holidays: number };
+}
 export interface AccessUser extends AppUser { defaults: Record<ModuleKey, Level>; override: Partial<Record<ModuleKey, Level>> | null }
 export interface AccessData { modules: { key: ModuleKey; label: string; hint: string }[]; users: AccessUser[] }
 
@@ -104,6 +108,10 @@ export const api = {
   deleteProject: (id: string, password: string, declaration: boolean) => req(`/api/projects/${encodeURIComponent(id)}`, { method: 'DELETE', json: { password, declaration } }),
   updateActivities: (id: string, json: { activities?: Partial<Activity>[]; action?: string; deleteIds?: string[] }) =>
     req<{ project: Project; activities: Activity[]; changed: number }>(`/api/projects/${encodeURIComponent(id)}/activities`, { method: 'PUT', json }),
+  backups: () => req<{ backups: BackupMeta[]; keep: number }>('/api/backups'),
+  backupNow: () => req<{ backup: BackupMeta }>('/api/backups', { method: 'POST' }),
+  importBackup: (data: unknown) => req<{ backup: BackupMeta }>('/api/backups/import', { method: 'POST', json: data }),
+  restoreProject: (backupId: string, projectId: string) => req<{ restored: { projectId: string; name: string; activities: number }; safety: BackupMeta }>(`/api/backups/${encodeURIComponent(backupId)}/restore`, { method: 'POST', json: { projectId, confirm: true } }),
   holidays: () => req<{ holidays: Holiday[] }>('/api/holidays'),
   addHoliday: (h: Holiday) => req('/api/holidays', { method: 'POST', json: h }),
   deleteHoliday: (date: string) => req(`/api/holidays?date=${date}`, { method: 'DELETE' }),
