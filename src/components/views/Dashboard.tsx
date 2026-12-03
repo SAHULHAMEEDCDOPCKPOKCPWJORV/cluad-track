@@ -10,6 +10,9 @@ import { CountUp } from '../motion';
 import { ShieldCheck, TriangleAlert, XCircle as XIcon } from 'lucide-react';
 import { projectHealth } from '@/lib/report';
 import { SCurvePanel } from '../SCurvePanel';
+import { CriticalPanel, LastTwoWeeks, SectionColumns, type ColumnRow } from '../DashboardExtras';
+import { weekWork } from '@/lib/weekWork';
+import { criticalView } from '@/lib/critical';
 import { PageHeader } from '../Brand';
 import { sectionColorMap, trimCurve } from '@/lib/sectionColors';
 import { buildTimePhasedSCurve, type SCurveOptions } from '@/lib/scurve';
@@ -54,6 +57,15 @@ return { s, r, color: groupBy === 'department' ? DEPT_COLORS[s.key] ?? C.amber :
 [m, activities, groupBy, scOpts],
 );
 const overdue = activities.filter((a) => a.progressPercent === 0 && a.plannedStartDate < m.today && a.status !== 'On Hold').length;
+// Same figures as PDF pages 2, 4 and 5 (shared calculations).
+const secKeys = useMemo(() => m.sections.map((s) => s.key), [m]);
+const secColors = useMemo(() => sectionColorMap(secKeys), [secKeys]);
+const ww = useMemo(() => weekWork(activities, scOpts, secKeys, m.hist), [activities, scOpts, secKeys, m]);
+const cv = useMemo(() => criticalView(activities, m.an, secKeys), [activities, m, secKeys]);
+const columnRows: ColumnRow[] = [
+...ww.sections.map((w, i) => { const g = m.sections.find((s) => s.key === w.key); return { no: String(i + 1), name: w.key, color: secColors.get(w.key) ?? C.emerald, planned: w.planned, actual: w.actual, done: `${g?.completed ?? 0}/${g?.total ?? 0}`, forecast: w.forecast, late: w.forecast > w.baseline }; }),
+{ no: '', name: 'OVERALL PROJECT', color: C.emerald, planned: sc.plannedToday, actual: sc.actualToday, done: `${k.completed}/${k.total}`, forecast: sc.forecastDate, late: sc.forecastDate > sc.baselineTarget, overall: true },
+];
 const spark = sc.points.filter((p) => p.actual != null).map((p) => p.actual as number);
 
 const tiles = [
@@ -187,6 +199,15 @@ return (
 })}
 </div>
 </Card>
+
+{/* Section-wise planned vs actual columns (as PDF page 2) */}
+<SectionColumns rows={columnRows} />
+
+{/* Last two weeks work (as PDF page 4) */}
+<LastTwoWeeks ww={ww} colors={secColors} />
+
+{/* Critical activities (as PDF page 5) */}
+<CriticalPanel cv={cv} colors={secColors} />
 
 </div>
 );

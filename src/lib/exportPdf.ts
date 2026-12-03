@@ -6,11 +6,12 @@
 //  4. Work done in the last week and the week before, as charts
 import { addDays, fmt } from './calendar';
 import type { ExportCtx } from './exportExcel';
-import { buildTimePhasedSCurve, type SCurveOptions, type SCurveResult } from './scurve';
+import { buildTimePhasedSCurve, type SCurveOptions } from './scurve';
+import { weekWork } from './weekWork';
+import { criticalView, SEVERITY_HEX } from './critical';
 import { chartPoints } from './scurveView';
 import { sectionColorMap, trimCurve } from './sectionColors';
 import { ringPng, siteSCurvePng, weekBarsPng, type WeekRow } from './reportCharts';
-import type { Activity } from './types';
 
 // Standard PDF fonts only cover WinAnsi; replace characters they cannot draw.
 const clean = (v: unknown): string =>
@@ -33,12 +34,6 @@ async function logoDataUrl(): Promise<string | null> {
   } catch { return null; }
 }
 
-/** Value of a curve line on a date (the last checkpoint on or before it; 0 before the curve starts). */
-function valueAt(r: SCurveResult, d: string, key: 'planned' | 'actual'): number {
-  let v = 0;
-  for (const p of r.points) { if (p.date > d) break; const x = p[key]; if (x != null) v = x; }
-  return v;
-}
 
 export async function exportPdf(x: ExportCtx) {
   const { jsPDF } = await import('jspdf');
@@ -48,19 +43,17 @@ export async function exportPdf(x: ExportCtx) {
   const M = 10;
   const p = x.project, k = x.kpis, r = x.report, today = x.today;
   const logo = await logoDataUrl();
-  const TOTAL = 4;
+  const TOTAL = 5;
 
   // Same engine and options as the website dashboard.
   const scOpts: SCurveOptions = { cal: x.cal, today, hint: (a) => x.an.byId.get(a.activityId) };
   const sc = buildTimePhasedSCurve(x.activities, scOpts);
   const secKeys = x.sections.map((s) => s.key);
   const colors = sectionColorMap(secKeys);
-  const w1 = addDays(today, -7), w2 = addDays(today, -14);
   const secs = x.sections.map((s, i) => {
     const acts = x.activities.filter((a) => a.section === s.key);
     const cr = buildTimePhasedSCurve(acts, scOpts);
-    const wk = buildTimePhasedSCurve(acts, { ...scOpts, extraDates: [w1, w2] });
-    return { s, i, acts, r: cr, wk, color: colors.get(s.key) ?? GREEN, curve: trimCurve(cr.points) };
+    return { s, i, acts, r: cr, color: colors.get(s.key) ?? GREEN, curve: trimCurve(cr.points) };
   });
   const fcDelay = sc.forecastDate > sc.baselineTarget ? x.cal.workingDiff(sc.baselineTarget, sc.forecastDate) : 0;
 
@@ -294,26 +287,9 @@ export async function exportPdf(x: ExportCtx) {
   // ── Page 4: last week and previous week ──────────────────────────────
   const lastFrom = addDays(today, -6), prevFrom = addDays(today, -13), prevTo = addDays(today, -7);
   page(4, 'Last Two Weeks Work', `Previous week ${fmt(prevFrom)} to ${fmt(prevTo)}   |   Last week ${fmt(lastFrom)} to ${fmt(today)}`);
-  const wk = buildTimePhasedSCurve(x.activities, { ...scOpts, extraDates: [w1, w2] });
-  const A0 = valueAt(wk, w2, 'actual'), A1 = valueAt(wk, w1, 'actual'), A2 = wk.actualToday;
-  const P0 = valueAt(wk, w2, 'planned'), P1 = valueAt(wk, w1, 'planned'), P2 = wk.plannedToday;
-  const inWin = (d: string | null | undefined, a: string, b: string) => !!d && d >= a && d <= b;
-  type Item = { a: Activity; kind: 'Completed' | 'Started' | 'Updated'; date: string; note: string; week: 'last' | 'prev' };
-  const items: Item[] = [];
-  for (const a of x.activities) {
-    for (const [from, to, week] of [[lastFrom, today, 'last'], [prevFrom, prevTo, 'prev']] as const) {
-      if (Number(a.progressPercent) >= 100 && inWin(a.actualEndDate, from, to)) items.push({ a, kind: 'Completed', date: a.actualEndDate!, note: '100%', week });
-      else if (inWin(a.actualStartDate, from, to)) items.push({ a, kind: 'Started', date: a.actualStartDate!, note: `${Number(a.progressPercent)}%`, week });
-      else {
-        const ev = (x.hist?.get(a.activityId) ?? []).filter((e) => inWin(e.date, from, to) && e.value > e.prev);
-        // work finished before this week and only entered now is not this week's work
-        const finishedEarlier = Number(a.progressPercent) >= 100 && !!a.actualEndDate && a.actualEndDate < from;
-        if (ev.length && !finishedEarlier) items.push({ a, kind: 'Updated', date: ev[ev.length - 1].date, note: `${ev[0].prev}% -> ${ev[ev.length - 1].value}%`, week });
-      }
-    }
-  }
-  items.sort((a, b) => b.date.localeCompare(a.date));
-  const count = (week: 'last' | 'prev', kind: Item['kind']) => items.filter((i) => i.week === week && i.kind === kind).length;
+  const ww = weekWork(x.activities, scOpts, secKeys, x.hist);
+  const [A0, A1, A2] = ww.A, [P0, P1, P2] = ww.P;
+  const { items, count } = ww;
 
   // three summary cards
   const sy = 38, sh = 40, sgap = 4, sw3 = (W - 2 * M - 2 * sgap) / 3;
@@ -344,11 +320,7 @@ export async function exportPdf(x: ExportCtx) {
   card(M, by2, bw3, bh2, GREEN);
   text('Progress Gained by Section', M + 5, by2 + 8, { size: 11, bold: true });
   text('Percentage points of each section earned in the week', M + 5, by2 + 12.5, { size: 7.5, color: MUTED });
-  const wrows: WeekRow[] = secs.map(({ s, wk: sw, color }) => ({
-    name: s.key, color,
-    prev: Math.max(0, valueAt(sw, w1, 'actual') - valueAt(sw, w2, 'actual')),
-    last: Math.max(0, sw.actualToday - valueAt(sw, w1, 'actual')),
-  }));
+  const wrows: WeekRow[] = ww.sections.map((w) => ({ name: w.key, color: colors.get(w.key) ?? GREEN, prev: w.prev, last: w.last }));
   const imgW = bw3 - 6, imgH = bh2 - 17;
   doc.addImage(weekBarsPng(wrows, { width: imgW * PX, height: imgH * PX, prevLabel: `Previous week (${ddmm(prevFrom)} - ${ddmm(prevTo)})`, lastLabel: `Last week (${ddmm(lastFrom)} - ${ddmm(today)})` }), 'PNG', M + 3, by2 + 15, imgW, imgH, undefined, 'FAST');
 
@@ -377,6 +349,95 @@ export async function exportPdf(x: ExportCtx) {
     iy += rowH;
   });
   if (items.length > shown.length) text(`+ ${items.length - shown.length} more activities`, lx + 6, iy, { size: 7.5, bold: true, color: MUTED });
+
+  // ── Page 5: critical activities ─────────────────────────────────────
+  const cv = criticalView(x.activities, x.an, secKeys);
+  page(5, 'Critical Activities', 'Delayed work graded by its threat to the finish: Critical (critical path, >10 days late or on hold) and High (critical path late, or >15 days late)');
+  {
+    // KPI cards
+    const ky = 38, kh = 24, kg = 4, kw = (W - 2 * M - 3 * kg) / 4;
+    const kpi = (i: number, label: string, value: string, sub: string, hex: string) => {
+      const cx = M + i * (kw + kg);
+      card(cx, ky, kw, kh, hex);
+      doc.setFillColor(...mix(hex, 0.85)); doc.circle(cx + 11, ky + 13, 6.5, 'F');
+      text(value, cx + 11, ky + 15.3, { size: value.length > 3 ? 9 : 12, bold: true, color: rgb(hex), align: 'center' });
+      text(label, cx + 21, ky + 11.5, { size: 9.5, bold: true });
+      text(sub, cx + 21, ky + 17, { size: 7.2, color: MUTED, maxWidth: kw - 24 });
+    };
+    kpi(0, 'Critical', String(cv.totals.Critical), 'Critical path, >10 days late or on hold', SEVERITY_HEX.Critical);
+    kpi(1, 'High', String(cv.totals.High), 'Critical path late, or >15 days late', SEVERITY_HEX.High);
+    kpi(2, 'On Critical Path', String(cv.totals.onPath), 'Open activities with zero float', '#7c3aed');
+    kpi(3, 'Longest Delay', `${cv.totals.maxDelay}d`, `Medium-risk items: ${cv.totals.Medium}`, '#0f172a');
+
+    // by section: stacked bars Critical / High / Medium
+    const by = ky + kh + 4, bh = H - 10 - by - 1, bw = 150;
+    card(M, by, bw, bh, SEVERITY_HEX.Critical);
+    text('Critical Activities by Section', M + 5, by + 8, { size: 11, bold: true });
+    const leg: [string, string][] = [['Critical', SEVERITY_HEX.Critical], ['High', SEVERITY_HEX.High], ['Medium', SEVERITY_HEX.Medium]];
+    let lgx = M + bw - 62;
+    for (const [l, c] of leg) { doc.setFillColor(...rgb(c)); doc.roundedRect(lgx, by + 5.3, 4, 3.4, 0.7, 0.7, 'F'); text(l, lgx + 5.5, by + 8.2, { size: 7.5, color: [51, 65, 85] }); lgx += 20; }
+    const rows = cv.bySection;
+    const top = by + 14, bottom = by + bh - 9, rh = (bottom - top) / Math.max(1, rows.length);
+    const labelW = 52, x0 = M + 5 + labelW, x1 = M + bw - 18, sw = x1 - x0;
+    const maxN = Math.max(1, ...rows.map((r) => r.Critical + r.High + r.Medium));
+    const scale = Math.max(5, Math.ceil(maxN / 5) * 5);
+    for (let t = 0; t <= scale; t += scale / 5) {
+      const gx = x0 + (sw * t) / scale;
+      doc.setDrawColor(...LINE); doc.setLineWidth(0.25); doc.setLineDashPattern([0.8, 0.8], 0); doc.line(gx, top, gx, bottom); doc.setLineDashPattern([], 0);
+      text(String(t), gx, bottom + 4, { size: 7, color: MUTED, align: 'center' });
+    }
+    text('Activities', x0 + sw / 2, bottom + 7.6, { size: 6.5, color: MUTED, align: 'center' });
+    rows.forEach((r, i) => {
+      const cy = top + i * rh + rh / 2, color = colors.get(r.key) ?? GREEN;
+      doc.setFillColor(...mix(color, 0.88)); doc.roundedRect(M + 3, top + i * rh + 0.6, bw - 6, rh - 1.2, 1.5, 1.5, 'F');
+      doc.setFillColor(...rgb(color)); doc.rect(M + 4, cy - rh * 0.3, 1.1, rh * 0.6, 'F');
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(7.2);
+      const lines = (doc.splitTextToSize(clean(r.key), labelW - 6) as string[]).slice(0, 2);
+      lines.forEach((ln, j) => text(ln, M + 7, cy + 1 + (j - (lines.length - 1) / 2) * 3, { size: 7.2, bold: true }));
+      let bx = x0;
+      const h = Math.min(6, rh * 0.5);
+      for (const sev of ['Critical', 'High', 'Medium'] as const) {
+        const n = r[sev]; if (!n) continue;
+        const w = (sw * n) / scale;
+        doc.setFillColor(...rgb(SEVERITY_HEX[sev])); doc.rect(bx, cy - h / 2, w, h, 'F');
+        if (w > 4) text(String(n), bx + w / 2, cy + 1.1, { size: 7, bold: true, color: sev === 'Medium' ? INK : [255, 255, 255], align: 'center' });
+        bx += w;
+      }
+      const tot = r.Critical + r.High + r.Medium;
+      text(tot ? `${tot}` : '0', bx + 2, cy + 1.1, { size: 8, bold: true, color: tot ? INK : MUTED });
+      if (r.maxDelay > 0) text(`max +${r.maxDelay}d`, M + bw - 5, cy + 1.1, { size: 6.5, color: rgb('#be123c'), align: 'right' });
+    });
+
+    // top critical activities with delay bars
+    const lx = M + bw + 4, lw = W - M - lx;
+    card(lx, by, lw, bh, SEVERITY_HEX.High);
+    text('Top Critical Activities', lx + 5, by + 8, { size: 11, bold: true });
+    text(`${cv.items.length} critical / high items, most severe first`, lx + 5, by + 12.5, { size: 7.5, color: MUTED });
+    const rowH = 6.4, maxRows = Math.floor((bh - 22) / rowH);
+    const shownC = cv.items.slice(0, maxRows - (cv.items.length > maxRows ? 1 : 0));
+    const maxD = Math.max(1, ...shownC.map((it) => it.delayDays));
+    let iy = by + 20;
+    if (!cv.items.length) text('No critical or high-risk activities. The schedule is under control.', lx + 5, iy + 4, { size: 8.5, color: rgb('#059669') });
+    shownC.forEach((it, j) => {
+      if (j % 2 === 0) { doc.setFillColor(...SOFT); doc.rect(lx + 2, iy - 4.3, lw - 4, rowH, 'F'); }
+      doc.setFillColor(...rgb(colors.get(it.section) ?? GREEN)); doc.rect(lx + 3, iy - 3.6, 1.2, 4.6, 'F');
+      const kw2 = chip(it.severity === 'Critical' ? 'CRIT' : 'HIGH', lx + 6, iy, SEVERITY_HEX[it.severity as 'Critical' | 'High'], { size: 5.6 });
+      text(it.activityId, lx + 7.5 + kw2, iy, { size: 7, bold: true });
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(6.8);
+      let nm = clean(it.activityName);
+      const nx = lx + 22 + kw2, nameW = 40;
+      while (doc.getTextWidth(nm) > nameW && nm.length > 4) nm = `${nm.slice(0, -2)}…`;
+      text(nm, nx, iy, { size: 6.8, color: [51, 65, 85] });
+      const dbx = nx + nameW + 2, dbw = lx + lw - 22 - dbx;
+      const dw = Math.max(1, (dbw * it.delayDays) / maxD);
+      doc.setFillColor(...mix(SEVERITY_HEX[it.severity as 'Critical' | 'High'], 0.15)); doc.roundedRect(dbx, iy - 2.9, dw, 3.4, 1, 1, 'F');
+      text(`+${it.delayDays}d`, dbx + dw + 1.2, iy, { size: 6.6, bold: true, color: rgb('#be123c') });
+      text(ddmm(it.forecastEnd), lx + lw - 4, iy, { size: 6.6, color: MUTED, align: 'right' });
+      iy += rowH;
+    });
+    if (cv.items.length > shownC.length) text(`+ ${cv.items.length - shownC.length} more critical / high activities`, lx + 6, iy, { size: 7.5, bold: true, color: MUTED });
+    text('Bar = days late.  Right = forecast finish (dd-mm).', lx + 5, by + bh - 2.5, { size: 6.3, color: MUTED });
+  }
 
   doc.save(`SWELECT_${p.name.replace(/[^\w-]+/g, '_')}_Report_${today}.pdf`);
 }
