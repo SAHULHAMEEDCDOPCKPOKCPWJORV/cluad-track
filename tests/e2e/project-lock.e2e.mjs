@@ -166,6 +166,29 @@ check('readiness check (database reachable) -> 200', ready.status === 200);
     check(`${email} signs in`, (await c.login(email)).status === 200);
     check(`${email} must enter the project password (423)`, (await c.call('GET', `/api/projects/${L}`)).status === 423);
   }
+  // user@: actual dates, actual duration and progress only; no admin pages, no project set-up
+  const us = new Client();
+  await us.login('user@swelectes.com');
+  check('user@ unlocks with the project password', (await us.call('POST', `/api/projects/${L}/unlock`, { password: 'lock-pw' })).status === 200);
+  const la = (await us.call('GET', `/api/projects/${L}`)).data.activities ?? [];
+  const a0 = la.find((x) => x.progressPercent === 0) ?? la[0];
+  const put = (patch) => us.call('PUT', `/api/projects/${L}/activities`, { action: 'edit', activities: [{ activityId: a0.activityId, ...patch }] });
+  check('user@ can enter an actual start date and progress', (await put({ actualStartDate: a0.plannedStartDate, progressPercent: 20 })).status === 200);
+  check('user@ cannot change a planned start date (403)', (await put({ plannedStartDate: '2027-02-01' })).status === 403);
+  check('user@ cannot change a planned end date (403)', (await put({ plannedEndDate: '2027-03-01' })).status === 403);
+  check('user@ cannot change a planned duration (403)', (await put({ plannedDuration: 99 })).status === 403);
+  check('user@ may send back unchanged planned values with an actual change', (await put({ plannedStartDate: a0.plannedStartDate, progressPercent: 25 })).status === 200);
+  check('user@ cannot add an activity (403)', (await us.call('PUT', `/api/projects/${L}/activities`, { action: 'edit', activities: [{ activityId: 'ZZZ-01', activityName: 'x' }] })).status === 403);
+  check('user@ cannot import a schedule (403)', (await us.call('PUT', `/api/projects/${L}/activities`, { action: 'import', activities: [] })).status === 403);
+  check('user@ cannot edit project details (403)', (await us.call('PATCH', `/api/projects/${L}`, { name: 'x' })).status === 403);
+  check('user@ cannot set a project password (403)', (await us.call('PUT', `/api/projects/${L}/password`, { password: 'x' })).status === 403);
+  check('user@ cannot create a project (403)', (await us.call('POST', '/api/projects', { name: 'u', capacityMw: 1, plannedStartDate: '2026-12-01', projectPassword: 'x' })).status === 403);
+  check('user@ cannot open Activity History (403)', (await us.call('GET', '/api/audit')).status === 403);
+  check('user@ cannot open User Management (403)', (await us.call('GET', '/api/users')).status === 403);
+  check('user@ cannot open Access Control (403)', (await us.call('GET', '/api/access')).status === 403);
+  check('user@ still gets progress history for the S-curve', (await us.call('GET', `/api/audit?projectId=${L}&field=progressPercent`)).status === 200);
+  const me = (await us.call('GET', '/api/auth/me')).data.user;
+  check('user@ session is not an Admin', me?.role !== 'Admin' && me?.canEdit === true);
 }
 
 for (const r of results) console.log(r.join('  '));

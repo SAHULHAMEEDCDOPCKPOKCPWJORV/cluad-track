@@ -8,6 +8,7 @@ import { VBars } from '../charts';
 import { PageHeader } from '../Brand';
 import { api } from '@/lib/api';
 import type { Activity } from '@/lib/types';
+import { ACTUAL_FIELDS, isActualsOnly } from '@/lib/types';
 import { DEPARTMENTS } from '@/lib/types';
 import { SECTION_NAMES, CUSTOM_SECTION } from '@/lib/master';
 import { downloadTemplate } from '@/lib/excelImport';
@@ -63,6 +64,10 @@ export default function ScheduleSheet() {
   const [importOpen, setImportOpen] = useState(false);
   const [busy, setBusy] = useState('');
   const canEdit = user.canEdit && !user.mustChangePassword;
+  // user@: only actual start / end / duration and progress % can be edited; planned columns and structure are locked
+  const actualsOnly = isActualsOnly(user);
+  const canField = (k: string) => canEdit && (!actualsOnly || (ACTUAL_FIELDS as readonly string[]).includes(k));
+  const canPlan = canEdit && !actualsOnly;
   const dirty = Object.keys(draft).length;
   const byId = useMemo(() => new Map(activities.map((a) => [a.activityId, a])), [activities]);
   const merged = (a: Activity): Activity => ({ ...a, ...(draft[a.activityId] ?? {}) }) as Activity;
@@ -125,7 +130,7 @@ export default function ScheduleSheet() {
         </td>
       );
     }
-    const editable = canEdit && !(a.isMilestone && k === 'plannedDuration');
+    const editable = canField(k) && !(a.isMilestone && k === 'plannedDuration');
     return (
       <td className={clsx(cls, editable && 'cursor-cell hover:bg-solar-amber/10 hover:ring-1 hover:ring-inset hover:ring-solar-amber/40')} title={editable ? 'Double-click to edit' : undefined}
         onDoubleClick={() => editable && setCell({ id: a.activityId, k })}>{display}</td>
@@ -190,7 +195,7 @@ export default function ScheduleSheet() {
     const changed = draft[a.activityId] && (k in draft[a.activityId] || (k === 'actualDuration' && 'actualEndDate' in draft[a.activityId]));
     return (
       <td className={clsx('border-b border-dark-800 p-0', changed && 'bg-solar-amber/15')}>
-        <input className="sheet-input text-center font-mono" type={type} value={String(v ?? '')} disabled={a.isMilestone && k === 'plannedDuration'}
+        <input className="sheet-input text-center font-mono" type={type} value={String(v ?? '')} disabled={!canField(k) || (a.isMilestone && k === 'plannedDuration')}
           onChange={(e) => change(a, k, type === 'number' ? (e.target.value === '' ? '' : Number(e.target.value)) : e.target.value)} {...extra} />
       </td>
     );
@@ -204,10 +209,10 @@ export default function ScheduleSheet() {
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-60"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter activities..." className="w-full pl-9" /></div>
         <Select value={section} onChange={(e) => setSection(e.target.value)} className="w-auto min-w-[230px]"><option value="">All Sections ({allSections.length})</option>{[...ORDER.filter((s) => allSections.includes(s)), ...allSections.filter((s) => !ORDER.includes(s))].map((s) => <option key={s}>{s}</option>)}</Select>
-        {canEdit && <Button variant="outline" onClick={() => setImportOpen(true)}><Upload className="h-4 w-4" />Import Excel File</Button>}
+        {canPlan && <Button variant="outline" onClick={() => setImportOpen(true)}><Upload className="h-4 w-4" />Import Excel File</Button>}
         <Button variant="outline" className="!border-brand-emerald/50 !text-emerald-300" onClick={() => downloadTemplate(project!.name, activities)}><Download className="h-4 w-4" />Template</Button>
         <Button variant="outline" loading={busy === 'xlsx'} onClick={exportSuite}><FileDown className="h-4 w-4" />Export Excel</Button>
-        {canEdit && <Button onClick={() => setAddSec(CUSTOM_SECTION)}><Plus className="h-4 w-4" />Add Activity</Button>}
+        {canPlan && <Button onClick={() => setAddSec(CUSTOM_SECTION)}><Plus className="h-4 w-4" />Add Activity</Button>}
         {canEdit && <Button variant="outline" className={clsx(colEdit ? '!border-brand-cyan !bg-brand-cyan/20 !text-cyan-200' : '!border-brand-cyan/50 !text-cyan-300')} onClick={() => setColEdit(!colEdit)}><Columns3 className="h-4 w-4" />{colEdit ? 'Exit Column Edit' : 'Column Edit'}</Button>}
         {dirty > 0 ? (
           <>
@@ -215,7 +220,7 @@ export default function ScheduleSheet() {
             <Button variant="ghost" onClick={() => setDraft({})}><Undo2 className="h-4 w-4" />Discard</Button>
           </>
         ) : <span className="flex items-center gap-1.5 rounded-lg border border-dark-600 px-3 py-2 text-sm text-slate-400"><Save className="h-4 w-4" />Saved</span>}
-        {canEdit && (
+        {canPlan && (
           <div className="ml-auto flex gap-2">
             {(user.role === 'Admin' || user.canApprove) && <Button variant="ghost" size="sm" loading={busy === 'base'} onClick={() => confirm('Set the baseline equal to the current plan?') && run('base', () => api.updateActivities(project!.id, { action: 'rebaseline' }), 'Baseline updated')}><Lock className="h-3.5 w-3.5" />Re-baseline</Button>}
           </div>
@@ -261,7 +266,7 @@ export default function ScheduleSheet() {
                           <span className="font-mono text-xs text-slate-300">({list.length} activities)</span>
                           {secStart && <span className="font-mono text-[11px] text-slate-400">{fmt(secStart)} → {fmt(secEnd)}</span>}
                           <span className="rounded px-1.5 py-0.5 font-mono text-[11px] font-bold" style={{ color, background: `${color}22` }}>{secProg}%</span>
-                          {canEdit && <button onClick={() => setAddSec(g)} className="flex items-center gap-1 rounded-md border border-solar-amber/50 px-2 py-0.5 text-xs font-semibold text-solar-gold hover:bg-solar-amber/10"><Plus className="h-3 w-3" />Add Activity</button>}
+                          {canPlan && <button onClick={() => setAddSec(g)} className="flex items-center gap-1 rounded-md border border-solar-amber/50 px-2 py-0.5 text-xs font-semibold text-solar-gold hover:bg-solar-amber/10"><Plus className="h-3 w-3" />Add Activity</button>}
                         </div>
                       </td>
                     </tr>
@@ -272,7 +277,7 @@ export default function ScheduleSheet() {
                       return (
                         <tr key={a.id} className="hover:bg-dark-800/40">
                           <td className="border-b border-dark-800 px-3 py-2.5 text-center font-mono text-xs text-slate-500">{a.sNo}</td>
-                          {cell && cell.id === a.activityId && cell.k === 'activityName' ? vc(a, 'activityName', 'text', null, '') : <td className={clsx('max-w-[420px] border-b border-dark-800 px-3', canEdit && 'cursor-cell hover:bg-solar-amber/10')} title={canEdit ? 'Double-click to edit name' : undefined} onDoubleClick={() => canEdit && setCell({ id: a.activityId, k: 'activityName' })}>
+                          {cell && cell.id === a.activityId && cell.k === 'activityName' ? vc(a, 'activityName', 'text', null, '') : <td className={clsx('max-w-[420px] border-b border-dark-800 px-3', canEdit && 'cursor-cell hover:bg-solar-amber/10')} title={canEdit ? 'Double-click to edit name' : undefined} onDoubleClick={() => canPlan && setCell({ id: a.activityId, k: 'activityName' })}>
                             <div className="flex items-center gap-2">
                               <span className={clsx('truncate font-medium', mm.critical ? 'text-rose-200' : 'text-slate-100')} title={`${a.activityId} · ${r.activityName}`}>{r.activityName}</span>
                               {a.isMilestone && <span className="shrink-0 rounded border border-solar-amber/50 bg-solar-amber/15 px-1.5 text-[9px] font-bold uppercase text-solar-gold">Milestone</span>}
@@ -303,7 +308,7 @@ export default function ScheduleSheet() {
                           <td className="border-b border-dark-800 px-2 text-center">
                             <div className="flex items-center justify-center gap-1.5"><StatusBadge status={mm.status} />{mm.delayDays > 0 && <span className="font-mono text-[11px] text-brand-rose">+{mm.delayDays}d</span>}</div>
                           </td>
-                          {colEdit && canEdit ? (
+                          {colEdit && canPlan ? (
                             <>
                               <td className={clsx('border-b border-dark-800 p-0', draft[a.activityId] && 'incharge' in draft[a.activityId] && 'bg-solar-amber/15')}>
                                 <input className="sheet-input min-w-[150px]" list="incharge-list" placeholder="Name" value={r.incharge ?? ''} onChange={(e) => change(a, 'incharge', e.target.value)} />
@@ -320,7 +325,7 @@ export default function ScheduleSheet() {
                             </>
                           )}
                           <td className="border-b border-dark-800 px-2 text-center">
-                            <button disabled={!canEdit} onClick={() => setEditRow(byId.get(a.activityId) ?? a)} className="inline-flex items-center gap-1 rounded-md border border-brand-blue/50 bg-brand-blue/10 px-2.5 py-1 text-xs font-semibold text-blue-300 hover:bg-brand-blue/20 disabled:opacity-40"><Pencil className="h-3 w-3" />Edit</button>
+                            <button disabled={!canPlan} onClick={() => setEditRow(byId.get(a.activityId) ?? a)} className="inline-flex items-center gap-1 rounded-md border border-brand-blue/50 bg-brand-blue/10 px-2.5 py-1 text-xs font-semibold text-blue-300 hover:bg-brand-blue/20 disabled:opacity-40"><Pencil className="h-3 w-3" />Edit</button>
                           </td>
                         </tr>
                       );

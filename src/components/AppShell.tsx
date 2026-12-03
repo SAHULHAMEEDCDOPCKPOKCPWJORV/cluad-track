@@ -8,7 +8,7 @@ import {
 import { api, ApiError, type LiveChange, type ProjectSummary } from '@/lib/api';
 import { useLiveUpdates } from '@/lib/live';
 import type { Activity, Holiday, Project, SessionUser } from '@/lib/types';
-import { DEPARTMENT_NAMES, bypassesProjectLock, isCredit, type Department } from '@/lib/types';
+import { DEPARTMENT_NAMES, bypassesProjectLock, isActualsOnly, isCredit, type Department } from '@/lib/types';
 import { WorkCalendar, todayIso } from '@/lib/calendar';
 import { analyzeProject, buildSCurve, computeKpis, historyFromAudit, summarizeBy, validateModel, type GroupSummary, type Kpis, type ProgressHistory, type ProjectAnalysis, type SPoint, type ValidationReport } from '@/lib/schedule';
 import { generateReport } from '@/lib/report';
@@ -62,7 +62,7 @@ interface Ctx {
   setView: (v: View) => void;
   selectProject: (id: string) => void;
   /** Opens a project (from Project Storage only) and goes to its Master Schedule. */
-  openProject: (id: string) => void;
+  openProject: (id: string, view?: View) => void;
   /** Closes the open project and returns to Project Storage. */
   closeProject: () => void;
   reloadProjects: () => Promise<void>;
@@ -297,7 +297,7 @@ function Workspace({ user, storeKind, onLogout, onUser }: { user: SessionUser; s
   const ctx: Ctx = {
     user: viewUser, storeKind, projects, summaries, project, activities: visible, holidays, model, cal, view, setView,
     selectProject: (id) => setProjectId(id),
-    openProject: (id) => { setProjectId(id); setView('schedule'); },
+    openProject: (id, v) => { setProjectId(id); setView(v ?? 'schedule'); },
     closeProject: () => { setProjectId(null); setView('projects'); api.lockProject('_all').then(() => reloadProjects()).catch(() => undefined); },
     reloadProjects, reloadProject, reloadHolidays,
     applyUpdate: (r) => {
@@ -350,7 +350,7 @@ function Workspace({ user, storeKind, onLogout, onUser }: { user: SessionUser; s
     }
   };
 
-  const navItems = NAV.filter((n) => allowed(user, n.view) && (SHOW_MARCOM || n.group !== 'MarCom') && (n.view !== 'setup' || user.canEdit)); // view-only accounts cannot create projects
+  const navItems = NAV.filter((n) => allowed(user, n.view) && (SHOW_MARCOM || n.group !== 'MarCom') && (n.view !== 'setup' || (user.canEdit && !isActualsOnly(user)))); // view-only accounts cannot create projects
   const current = navItems.find((n) => n.view === view) ?? navItems.find((n) => n.view === 'projects') ?? navItems.find((n) => n.view === 'home') ?? navItems[0];
   const onProjectPage = PROJECT_VIEWS.includes(current.view);
   let body: ReactNode;

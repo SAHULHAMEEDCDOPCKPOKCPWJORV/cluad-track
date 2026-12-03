@@ -1,6 +1,6 @@
 'use client';
 import { useMemo, useState } from 'react';
-import { Plus, MapPin, Zap, Pencil, Trash2, Copy, ExternalLink, Search, CalendarDays, Clock, Layers, TrendingUp, FolderOpen, X, Zap as Bolt, Lock, KeyRound } from 'lucide-react';
+import { Plus, MapPin, Zap, Pencil, Trash2, Copy, ExternalLink, Search, CalendarDays, Clock, Layers, TrendingUp, FolderOpen, X, Zap as Bolt, Lock, KeyRound, LayoutGrid, FileSpreadsheet } from 'lucide-react';
 import clsx from 'clsx';
 import { useApp, statusPill } from '../AppShell';
 import { Card, Button, C, Modal, Input, SecretInput, Select, Empty, SERIES, Field } from '../ui';
@@ -8,7 +8,7 @@ import { Donut, Legendish, VBars } from '../charts';
 import { PageHeader } from '../Brand';
 import { api } from '@/lib/api';
 import type { Project } from '@/lib/types';
-import { PROJECT_STATUSES, PROJECT_TYPES, bypassesProjectLock } from '@/lib/types';
+import { PROJECT_STATUSES, PROJECT_TYPES, bypassesProjectLock, isActualsOnly, isViewOnly } from '@/lib/types';
 import { STATES, UNION_TERRITORIES, DISTRICTS } from '@/lib/locations';
 import { fmt, diffDays, todayIso, isValidIso } from '@/lib/calendar';
 import { generateFromMaster } from '@/lib/schedule';
@@ -27,7 +27,10 @@ export default function ProjectsView({ notice }: { notice?: string } = {}) {
   const [pwFor, setPwFor] = useState<Project | null>(null);
   const [unlockFor, setUnlockFor] = useState<Project | null>(null);
   // The password is asked every time a project is opened (unless it is the one already open right now).
-  const direct = bypassesProjectLock(user); // management opens every project without its password
+  const direct = bypassesProjectLock(user); // admin@ (view only) opens every project without its password
+  const viewOnly = isViewOnly(user); // admin@: Dashboard and Master Schedule buttons on every project
+  const canSetup = user.canEdit && !isActualsOnly(user); // user@ never edits a project or its password
+  const canCreate = canSetup;
   const needsPw = (p: Project) => p.locked && !direct && current?.id !== p.id;
   const open = (p: Project) => (needsPw(p) ? setUnlockFor(p) : openProject(p.id));
 
@@ -64,76 +67,130 @@ export default function ProjectsView({ notice }: { notice?: string } = {}) {
     }
   };
 
+  const totalMw = Math.round(projects.reduce((t, p) => t + Number(p.capacityMw || 0), 0) * 100) / 100;
+  const openSums = projects.filter((p) => !(p.locked && !p.unlocked)).map((p) => summaries[p.id]?.progress ?? 0);
+  const avgProg = openSums.length ? Math.round((openSums.reduce((a, b) => a + b, 0) / openSums.length) * 10) / 10 : 0;
+  const active = projects.filter((p) => p.status === 'In Progress').length;
+  const WHITE = { color: '#fff' } as const;
+
   return (
-    <div className="relative space-y-5">
-      <div className="pointer-events-none fixed inset-0 bg-cover bg-center lg:left-72" aria-hidden
-        style={{ backgroundImage: 'linear-gradient(rgba(3,5,8,0.80), rgba(3,5,8,0.93)), url(/solar-farm.svg)' }} />
-      <div className="relative space-y-5">
-      <PageHeader title="Project Storage & Workspace" badge={`${projects.length} Saved Projects`} subtitle="Multi-project solar portfolio • Isolated database storage per project"
-        right={user.canEdit && <Button onClick={() => setEditing('new')} className="px-5 py-2.5 shadow-lg shadow-emerald-500/20"><Plus className="h-4 w-4" />Create New Project</Button>} />
+    <div className="relative space-y-6">
+      <div className="storage-bg pointer-events-none fixed inset-0 bg-cover bg-center lg:left-72" aria-hidden />
+      <div className="relative space-y-6">
+      {/* Hero banner */}
+      <section className="login-hero relative overflow-hidden rounded-3xl border border-white/10 shadow-2xl shadow-black/40">
+        <img src="/solar-farm.jpg" alt="" className="absolute inset-0 h-full w-full object-cover" />
+        <div className="absolute inset-0" style={{ background: 'linear-gradient(100deg, rgba(2,12,20,0.95) 0%, rgba(2,12,20,0.82) 45%, rgba(2,12,20,0.35) 100%)' }} />
+        <div className="relative flex flex-wrap items-end justify-between gap-6 p-6 md:p-8">
+          <div className="min-w-0 max-w-2xl">
+            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/40 px-3 py-1 text-[11px] font-bold uppercase tracking-widest" style={{ color: '#6ee7b7', background: 'rgba(16,185,129,0.15)' }}><FolderOpen className="h-3.5 w-3.5" />SWELECT Project Control</span>
+            <h1 className="mt-3 text-3xl font-extrabold tracking-tight md:text-4xl" style={WHITE}>Project Storage &amp; Workspace</h1>
+            <p className="mt-2 text-sm md:text-base" style={{ color: '#d6dee8' }}>Multi-project solar portfolio · every project in its own secure workspace</p>
+            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {[
+                { l: 'Projects', v: String(projects.length), c: '#6ee7b7' },
+                { l: 'Total Capacity', v: `${totalMw} MW`, c: '#fcd34d' },
+                { l: 'Avg Progress', v: `${avgProg}%`, c: '#67e8f9' },
+                { l: 'Ongoing', v: String(active), c: '#93c5fd' },
+              ].map((t) => (
+                <div key={t.l} className="rounded-xl border border-white/15 px-4 py-3 backdrop-blur-md" style={{ background: 'rgba(255,255,255,0.08)' }}>
+                  <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: '#94a3b8' }}>{t.l}</div>
+                  <div className="mt-1 font-mono text-xl font-bold" style={{ color: t.c }}>{t.v}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+          {canCreate && <Button onClick={() => setEditing('new')} className="px-5 py-3 text-base shadow-lg shadow-emerald-500/30"><Plus className="h-5 w-5" />Create New Project</Button>}
+        </div>
+      </section>
 
       {notice && <div className="flex items-center gap-2 rounded-xl border border-solar-amber/40 bg-solar-amber/10 px-4 py-3 text-sm text-solar-gold"><Lock className="h-4 w-4 shrink-0" />{notice}</div>}
-      <div className="flex flex-wrap gap-3 rounded-xl border border-dark-700 bg-dark-900/80 p-4">
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-dark-700 bg-dark-900/75 p-3 shadow-lg backdrop-blur-md">
         <div className="relative min-w-[220px] flex-1"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search projects by name, state, district..." className="w-full pl-9" /></div>
         <Select value={st} onChange={(e) => setSt(e.target.value)} className="w-auto"><option value="">All Statuses</option>{PROJECT_STATUSES.map((s) => <option key={s}>{s}</option>)}</Select>
         <Select value={ty} onChange={(e) => setTy(e.target.value)} className="w-auto"><option value="">All Types</option>{PROJECT_TYPES.map((s) => <option key={s}>{s}</option>)}</Select>
+        <span className="rounded-lg border border-dark-600 px-3 py-2 font-mono text-xs text-slate-400">{shown.length} of {projects.length} shown</span>
       </div>
 
       {projects.length === 0 ? (
-        <Empty icon={<FolderOpen className="h-10 w-10" />} title="No projects yet" text={`Create a project and SWELECT generates the full ${STANDARD_COUNT}-activity schedule on the working calendar.`} action={user.canEdit && <Button onClick={() => setEditing('new')}><Plus className="h-4 w-4" />Create first project</Button>} />
+        <Empty icon={<FolderOpen className="h-10 w-10" />} title="No projects yet" text={`Create a project and SWELECT generates the full ${STANDARD_COUNT}-activity schedule on the working calendar.`} action={canCreate && <Button onClick={() => setEditing('new')}><Plus className="h-4 w-4" />Create New Project</Button>} />
       ) : (
         <>
-          <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
+          <div className="grid gap-6 md:grid-cols-2 2xl:grid-cols-3">
             {shown.map((p) => {
               const s = summaries[p.id];
               const sel = current?.id === p.id;
+              const hidden = p.locked && !p.unlocked;
               const prog = Math.round((s?.progress ?? 0) * 10) / 10;
+              const statusColor = STATUS_COL[p.status] ?? C.emerald;
               return (
-                <div key={p.id} className={clsx('rounded-2xl border bg-[#0b111c] p-5 transition', sel ? 'border-solar-amber shadow-[0_0_24px_-6px_rgba(16,185,129,0.45)]' : 'border-dark-700 hover:border-dark-500')}>
-                  <div className="flex items-center justify-between">
-                    <span className="rounded-md border border-dark-600 bg-dark-800 px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-200">{p.projectType}</span>
-                    <span className={clsx('rounded-full border px-2.5 py-1 text-xs font-semibold', statusPill(p.status))}>● {p.status}</span>
-                  </div>
-                  <h3 className="mt-3 flex items-center gap-2 truncate text-lg font-bold text-white">{p.locked && <Lock className="h-4 w-4 shrink-0 text-solar-gold" aria-label="Password protected" />}<span className="truncate">{p.name}</span></h3>
-                  <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-400"><MapPin className="h-4 w-4 text-solar-amber" />{[p.village, p.district, p.state].filter(Boolean).join(', ') || '—'}</p>
-                  {p.locked && !p.unlocked ? (
-                    <div className="mt-4 rounded-xl border border-dark-700 bg-dark-950/60 p-6 text-center">
-                      <Lock className="mx-auto h-6 w-6 text-solar-gold" />
-                      <div className="mt-2 text-sm font-semibold text-white">Password protected</div>
-                      <div className="mt-1 text-xs text-slate-400">Open the project and enter its password to see the schedule and progress.</div>
+                <div key={p.id} className={clsx('group flex flex-col overflow-hidden rounded-2xl border bg-dark-900/90 shadow-xl shadow-black/30 backdrop-blur-md transition duration-200 hover:-translate-y-1', sel ? 'border-brand-emerald shadow-[0_0_28px_-6px_rgba(16,185,129,0.55)]' : 'border-dark-700 hover:border-brand-emerald/50')}>
+                  {/* photo strip */}
+                  <div className="login-hero relative h-28 shrink-0 overflow-hidden">
+                    <img src="/solar-farm.jpg" alt="" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+                    <div className="absolute inset-0" style={{ background: `linear-gradient(180deg, rgba(2,12,20,0.15), rgba(2,12,20,0.85)), linear-gradient(90deg, ${statusColor}55, transparent 60%)` }} />
+                    <div className="absolute inset-x-4 top-3 flex items-center justify-between">
+                      <span className="rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold" style={{ background: 'rgba(2,12,20,0.7)', color: '#f1f5f9' }}>{p.projectType}</span>
+                      <span className="rounded-full px-2.5 py-1 text-xs font-bold" style={{ background: 'rgba(2,12,20,0.7)', color: statusColor, border: `1px solid ${statusColor}88` }}>● {p.status}</span>
                     </div>
-                  ) : (
-                  <div className="mt-4 rounded-xl border border-dark-700 bg-dark-950/60 p-4">
-                    <div className="grid grid-cols-2 gap-4 border-b border-dark-700 pb-3">
-                      <div><div className="flex items-center gap-1.5 text-[11px] uppercase text-slate-400"><CalendarDays className="h-3.5 w-3.5 text-brand-cyan" />Planned Start</div><div className="mt-1 font-mono text-sm font-bold text-cyan-300">{fmt(p.plannedStartDate)}</div></div>
-                      <div><div className="flex items-center gap-1.5 text-[11px] uppercase text-slate-400"><CalendarDays className="h-3.5 w-3.5 text-solar-amber" />Planned Finish</div><div className="mt-1 font-mono text-sm font-bold text-solar-gold">{fmt(p.plannedEndDate)}</div></div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4 border-b border-dark-700 py-3">
-                      <div><div className="text-[11px] uppercase text-slate-400">Capacity</div><div className="mt-1 flex items-center gap-1.5 font-mono font-bold text-solar-gold"><Zap className="h-4 w-4" />{p.capacityMw} MWp</div></div>
-                      <div><div className="text-[11px] uppercase text-slate-400">Duration</div><div className="mt-1 flex items-center gap-1.5 font-mono text-sm font-bold text-white"><Clock className="h-4 w-4 text-brand-emerald" />{cal.countWorking(p.plannedStartDate, p.plannedEndDate)} Working Days</div></div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 border-b border-dark-700 py-3 text-xs">
-                      <span className="flex items-center gap-1.5 uppercase text-slate-400"><Layers className="h-3.5 w-3.5 text-violet-400" />Work Packages</span>
-                      <span className="font-mono font-semibold text-white">{s?.activities ?? 0} Activities</span>
-                      <span className="font-mono text-brand-emerald">({s?.completed ?? 0} Done)</span>
-                      <span className="font-mono text-brand-rose">({s?.delayed ?? 0} Delay)</span>
-                    </div>
-                    <div className="pt-3">
-                      <div className="flex items-center justify-between">
-                        <span className="flex items-center gap-1.5 text-sm text-slate-200"><TrendingUp className="h-4 w-4 text-brand-emerald" />Physical Progress</span>
-                        <span className="rounded-md border border-brand-emerald/40 bg-brand-emerald/10 px-2 py-0.5 font-mono text-xs font-bold text-emerald-300">{prog}% Completed</span>
+                    <div className="absolute inset-x-4 bottom-3 flex items-end gap-3">
+                      <ProgressRing value={hidden ? null : prog} color={statusColor} />
+                      <div className="min-w-0 pb-0.5">
+                        <h3 className="flex items-center gap-1.5 truncate text-lg font-bold leading-tight" style={WHITE} title={p.name}>{p.locked && <Lock className="h-4 w-4 shrink-0" style={{ color: '#fcd34d' }} aria-label="Password protected" />}<span className="truncate">{p.name}</span></h3>
+                        <p className="mt-0.5 flex items-center gap-1 truncate text-xs" style={{ color: '#d6dee8' }}><MapPin className="h-3.5 w-3.5 shrink-0" style={{ color: '#6ee7b7' }} />{[p.village, p.district, p.state].filter(Boolean).join(', ') || '—'}</p>
                       </div>
-                      <div className="mt-2 h-2 overflow-hidden rounded-full bg-dark-700"><div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-400" style={{ width: `${Math.min(100, prog)}%` }} /></div>
                     </div>
                   </div>
-                  )}
-                  <div className="mt-4 flex items-center gap-1 border-t border-dark-700 pt-4">
-                    <span className="flex-1 font-mono text-[11px] text-slate-500">Modified: {fmt((p.updatedAt ?? p.createdAt ?? todayIso()).slice(0, 10))}</span>
-                    {user.canEdit && <button title="Edit project setup" onClick={() => setEditing(p)} className="rounded p-1.5 text-slate-400 hover:bg-dark-800 hover:text-white"><Pencil className="h-4 w-4" /></button>}
-                    {user.canEdit && <button title={p.locked ? 'Change project password' : 'Set a project password'} aria-label="Project password" onClick={() => setPwFor(p)} className="rounded p-1.5 text-slate-400 hover:bg-dark-800 hover:text-white"><KeyRound className={clsx('h-4 w-4', p.locked && 'text-solar-gold')} /></button>}
-                    {user.canEdit && <button title="Duplicate project" disabled={busyId === p.id} onClick={() => (p.locked && !p.unlocked ? toast('Open this project with its password before copying it', 'err') : setDupFor(p))} className="rounded p-1.5 text-slate-400 hover:bg-dark-800 hover:text-white"><Copy className={clsx('h-4 w-4', busyId === p.id && 'animate-pulse')} /></button>}
-                    {user.role === 'Admin' && <button title="Delete project" onClick={() => setDelFor(p)} className="rounded p-1.5 text-slate-400 hover:bg-dark-800 hover:text-brand-rose"><Trash2 className="h-4 w-4" /></button>}
-                    <button onClick={() => open(p)} className="ml-2 flex items-center gap-1.5 rounded-lg border border-solar-amber/60 bg-solar-amber/10 px-3 py-1.5 text-sm font-semibold text-solar-gold hover:bg-solar-amber/20">{needsPw(p) ? 'Unlock' : 'Open'}{needsPw(p) ? <Lock className="h-3.5 w-3.5" /> : <ExternalLink className="h-3.5 w-3.5" />}</button>
+                  <div className="flex flex-1 flex-col p-4">
+                    {hidden ? (
+                      <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-dark-600 bg-dark-950/50 p-6 text-center">
+                        <Lock className="h-7 w-7 text-solar-gold" />
+                        <div className="mt-2 text-sm font-semibold text-white">Password protected</div>
+                        <div className="mt-1 text-xs text-slate-400">Unlock the project with its password to see the schedule and progress.</div>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          {[
+                            { l: 'Planned Start', v: fmt(p.plannedStartDate), icon: <CalendarDays className="h-3.5 w-3.5 text-brand-cyan" />, c: 'text-cyan-300' },
+                            { l: 'Planned Finish', v: fmt(p.plannedEndDate), icon: <CalendarDays className="h-3.5 w-3.5 text-solar-amber" />, c: 'text-solar-gold' },
+                            { l: 'Capacity', v: `${p.capacityMw} MWp`, icon: <Zap className="h-3.5 w-3.5 text-solar-amber" />, c: 'text-solar-gold' },
+                            { l: 'Duration', v: `${cal.countWorking(p.plannedStartDate, p.plannedEndDate)} Days`, icon: <Clock className="h-3.5 w-3.5 text-brand-emerald" />, c: 'text-slate-100' },
+                          ].map((t) => (
+                            <div key={t.l} className="rounded-xl border border-dark-700 bg-dark-950/60 px-3 py-2.5">
+                              <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">{t.icon}{t.l}</div>
+                              <div className={clsx('mt-1 font-mono text-sm font-bold', t.c)}>{t.v}</div>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+                          <span className="flex items-center gap-1 rounded-md border border-violet-400/30 bg-violet-500/10 px-2 py-1 font-semibold text-violet-300"><Layers className="h-3.5 w-3.5" />{s?.activities ?? 0} Activities</span>
+                          <span className="rounded-md border border-emerald-400/30 bg-emerald-500/10 px-2 py-1 font-semibold text-emerald-300">{s?.completed ?? 0} Done</span>
+                          <span className="rounded-md border border-rose-400/30 bg-rose-500/10 px-2 py-1 font-semibold text-rose-300">{s?.delayed ?? 0} Delayed</span>
+                        </div>
+                        <div className="mt-3">
+                          <div className="flex items-center justify-between text-xs"><span className="flex items-center gap-1.5 font-semibold text-slate-300"><TrendingUp className="h-3.5 w-3.5 text-brand-emerald" />Physical Progress</span><span className="font-mono font-bold text-emerald-300">{prog}%</span></div>
+                          <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-dark-700"><div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-400" style={{ width: `${Math.min(100, prog)}%` }} /></div>
+                        </div>
+                      </>
+                    )}
+                    <div className="mt-4 flex items-center gap-1 border-t border-dark-700 pt-3">
+                      {viewOnly ? (
+                        <div className="grid w-full grid-cols-2 gap-2">
+                          <button onClick={() => openProject(p.id, 'dashboard')} className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-3 py-2.5 text-sm font-bold text-white shadow-lg shadow-emerald-500/25 hover:brightness-110"><LayoutGrid className="h-4 w-4" />Dashboard</button>
+                          <button onClick={() => openProject(p.id, 'schedule')} className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-500 to-cyan-500 px-3 py-2.5 text-sm font-bold text-white shadow-lg shadow-blue-500/25 hover:brightness-110"><FileSpreadsheet className="h-4 w-4" />Master Schedule</button>
+                        </div>
+                      ) : (
+                        <>
+                          <span className="flex-1 font-mono text-[11px] text-slate-500">Modified {fmt((p.updatedAt ?? p.createdAt ?? todayIso()).slice(0, 10))}</span>
+                          {canSetup && <button title="Edit project setup" onClick={() => setEditing(p)} className="rounded-lg p-2 text-slate-400 hover:bg-dark-800 hover:text-white"><Pencil className="h-4 w-4" /></button>}
+                          {canSetup && <button title={p.locked ? 'Change project password' : 'Set a project password'} aria-label="Project password" onClick={() => setPwFor(p)} className="rounded-lg p-2 text-slate-400 hover:bg-dark-800 hover:text-white"><KeyRound className="h-4 w-4" /></button>}
+                          {canSetup && <button title="Duplicate project" disabled={busyId === p.id} onClick={() => (hidden ? toast('Open this project with its password before copying it', 'err') : setDupFor(p))} className="rounded-lg p-2 text-slate-400 hover:bg-dark-800 hover:text-white"><Copy className="h-4 w-4" /></button>}
+                          {user.role === 'Admin' && <button title="Delete project" onClick={() => setDelFor(p)} className="rounded-lg p-2 text-slate-400 hover:bg-dark-800 hover:text-brand-rose"><Trash2 className="h-4 w-4" /></button>}
+                          <button onClick={() => open(p)} className="ml-1 flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-2 text-sm font-bold text-white shadow-lg shadow-emerald-500/25 hover:brightness-110">{needsPw(p) ? 'Unlock' : 'Open'}{needsPw(p) ? <Lock className="h-4 w-4" /> : <ExternalLink className="h-4 w-4" />}</button>
+                        </>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
@@ -590,5 +647,20 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
         {!readOnly && <Button onClick={save} loading={busy} className="px-6">{project ? 'Update Project Setup' : 'Create Project & Generate Schedule'}</Button>}
       </div>
     </fieldset>
+  );
+}
+
+
+/** Small progress ring on the project card photo strip. */
+function ProgressRing({ value, color }: { value: number | null; color: string }) {
+  const r = 22, c = 2 * Math.PI * r, v = value == null ? 0 : Math.max(0, Math.min(100, value));
+  return (
+    <div className="relative h-14 w-14 shrink-0 rounded-full shadow-lg" style={{ background: 'rgba(2,12,20,0.75)' }}>
+      <svg viewBox="0 0 56 56" className="h-14 w-14 -rotate-90">
+        <circle cx="28" cy="28" r={r} fill="none" stroke="rgba(255,255,255,0.15)" strokeWidth="5" />
+        <circle cx="28" cy="28" r={r} fill="none" stroke={color} strokeWidth="5" strokeLinecap="round" strokeDasharray={`${(c * v) / 100} ${c}`} />
+      </svg>
+      <span className="absolute inset-0 flex items-center justify-center font-mono text-[11px] font-bold" style={{ color: '#fff' }}>{value == null ? <Lock className="h-4 w-4" style={{ color: '#fcd34d' }} /> : `${Math.round(v)}%`}</span>
+    </div>
   );
 }

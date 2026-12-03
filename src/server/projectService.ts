@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { Activity, AuditLog, Project, SessionUser } from '@/lib/types';
+import { ACTUAL_FIELDS, isActualsOnly } from '@/lib/types';
 import { WorkCalendar, addDays, diffDays, isValidIso, todayIso } from '@/lib/calendar';
 import { CUSTOM_SECTION, PO_SECTION, PO_SPAN_DAYS, templateActivities } from '@/lib/master';
 import { activityKey, analyzeProject, computeWeights, generateFromMaster, withDerivedFields } from '@/lib/schedule';
@@ -235,12 +236,16 @@ export async function updateActivities(
   const actLabel = action === 'import' ? 'SCHEDULE_IMPORTED' : 'ACTIVITY_UPDATED';
   const full = hasFullAccess(u);
   if (!full && (action === 'reschedule' || action === 'rebaseline')) throw new HttpError(403, 'Only Planning (PLAN) or Commissioning (COMM) can re-plan the whole schedule');
+  const actualsOnly = isActualsOnly(u);
+  const NOPE = 'Invalid: this account can only enter actual start, actual end, actual duration and progress %.';
+  if (actualsOnly && (action !== 'edit' || (opts.deleteIds?.length ?? 0) > 0)) throw new HttpError(403, NOPE);
 
   for (const p of patches ?? []) {
     const aid = str(p.activityId, 40).toUpperCase();
     if (!aid) continue;
     let a = byId.get(aid);
     if (a && !canSeeActivity(u, a)) throw new HttpError(403, `${aid} belongs to ${a.department}. You can only edit ${u.department} activities.`);
+    if (!a && actualsOnly) throw new HttpError(403, NOPE); // cannot add activities
     if (!a) {
       const name = str(p.activityName, 200);
       if (!name) throw new HttpError(400, `New activity ${aid} needs a name`);
@@ -261,6 +266,14 @@ export async function updateActivities(
     }
     for (const k of EDITABLE) {
       if (!(k in p) || k === ('activityId' as string)) continue;
+      if (actualsOnly && !(ACTUAL_FIELDS as readonly string[]).includes(k)) {
+        // planned dates, durations, names, status...: unchanged values (whole rows sent back) are fine, changes are refused
+        const cur = (a as unknown as Record<string, unknown>)[k];
+        const nv0 = cleanField(k, p[k]);
+        if (k === 'status') { if ((nv0 === 'On Hold') !== (cur === 'On Hold')) throw new HttpError(403, NOPE); continue; } // only hold on/off is a status change
+        if ((cur ?? null) === (nv0 ?? null) || String(cur ?? '') === String(nv0 ?? '')) continue;
+        throw new HttpError(403, NOPE);
+      }
       if (!full && k === 'department') continue; // department staff cannot move activities to another department
       const nv = cleanField(k, p[k]);
       if (k === 'status') {

@@ -13,6 +13,7 @@ import { addDays, diffDays, fmt, toDate, toIso } from '@/lib/calendar';
 import { SECTION_NAMES, CUSTOM_SECTION } from '@/lib/master';
 import { DEPARTMENTS, STATUSES } from '@/lib/types';
 import { sectionColorMap } from '@/lib/sectionColors';
+import { isActualsOnly } from '@/lib/types';
 
 const ROW = 46;
 const SROW = 36;
@@ -131,7 +132,7 @@ export default function GanttView() {
         <div className="flex rounded-lg border border-dark-600 bg-dark-900 p-1">{seg('split', 'Split View', <Columns2 className="h-4 w-4" />)}{seg('table', 'Full Table', <Table2 className="h-4 w-4" />)}{seg('timeline', 'Full Timeline', <MoveHorizontal className="h-4 w-4" />)}</div>
         <div className="relative w-52"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter activities..." className="w-full pl-9" /></div>
         <Select value={section} onChange={(e) => setSection(e.target.value)} className="w-auto min-w-[200px]"><option value="">All Sections ({new Set(activities.map((a) => a.section)).size})</option>{allSecs.map((s, i) => <option key={s} value={s}>{i + 1}. {s}</option>)}</Select>
-        {user.canEdit && <button onClick={() => setAddOpen(true)} className="flex items-center gap-1.5 rounded-lg bg-solar-amber px-3 py-2 text-sm font-semibold text-dark-950 hover:bg-solar-gold"><Plus className="h-4 w-4" />Add Activity</button>}
+        {user.canEdit && !isActualsOnly(user) && <button onClick={() => setAddOpen(true)} className="flex items-center gap-1.5 rounded-lg bg-solar-amber px-3 py-2 text-sm font-semibold text-dark-950 hover:bg-solar-gold"><Plus className="h-4 w-4" />Add Activity</button>}
         {user.canEdit && <button onClick={() => setView('schedule')} className="flex items-center gap-1.5 rounded-lg border border-brand-cyan/50 px-3 py-2 text-sm font-semibold text-cyan-300 hover:bg-brand-cyan/10"><Columns3 className="h-4 w-4" />Column Edit</button>}
         {layout !== 'table' && (
           <div className="flex rounded-lg border border-dark-600 bg-dark-900 p-1">

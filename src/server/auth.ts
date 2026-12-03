@@ -8,7 +8,7 @@ import { announceChange } from './live';
 import { getSetting, setSetting } from './db';
 import { TtlCache } from './resilience';
 import { effectiveAccess, levelOf, MODULES, type Level, type ModuleKey } from '@/lib/access';
-import { canSignIn, isViewOnly } from '@/lib/types';
+import { canSignIn, isActualsOnly, isViewOnly } from '@/lib/types';
 
 export const COOKIE = 'swelect_session';
 const MAX_AGE = 60 * 60 * 12; // 12 hours
@@ -57,8 +57,9 @@ export function setSessionCookie(res: NextResponse, userId: string) {
 
 export function toSessionUser(u: UserRecord): SessionUser {
   const view = isViewOnly(u); // management: sees everything, changes nothing
+  const actuals = isActualsOnly(u); // user@: actual dates, duration and progress only; no admin pages
   return {
-    id: u.id, email: u.email, name: u.name, department: u.department, role: view ? 'Viewer' : u.role,
+    id: u.id, email: u.email, name: u.name, department: u.department, role: view ? 'Viewer' : actuals ? 'Department Lead' : u.role,
     canEdit: u.canEdit && !view, canExport: u.canExport, canApprove: u.canApprove && !view, mustChangePassword: view ? false : !!u.mustChangePassword,
   };
 }
@@ -131,10 +132,26 @@ export function ok(data: unknown, status = 200) {
 const READ_ONLY_POSTS = [/^\/api\/auth\/(login|logout|google)$/, /^\/api\/projects\/[^/]+\/unlock$/, /^\/api\/news$/];
 /** A view-only account (management) can never change data: every other write is refused here, for every route. */
 async function blockViewOnlyWrites(req: unknown) {
-  if (!(req instanceof Request) || req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return;
-  if (READ_ONLY_POSTS.some((r) => r.test(new URL(req.url).pathname))) return;
+  if (!(req instanceof Request)) return;
+  const url = new URL(req.url), path = url.pathname, read = req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS';
+  if (READ_ONLY_POSTS.some((r) => r.test(path))) return;
+  if (read && !/^\/api\/(users|access|settings|audit)\b/.test(path)) return;
   const u = await currentUser().catch(() => null);
-  if (u && isViewOnly(u)) throw new HttpError(403, 'This account can only view. It cannot change any data.');
+  if (!u) return;
+  if (!read && isViewOnly(u)) throw new HttpError(403, 'This account can only view. It cannot change any data.');
+  if (isActualsOnly(u) && actualsOnlyBlocked(req.method, path, url.searchParams)) throw new HttpError(403, 'Invalid: this account can only enter actual dates, actual duration and progress.');
+}
+
+/** What an actual-only account (user@) may not reach: admin pages, project set-up and planning changes. */
+function actualsOnlyBlocked(method: string, path: string, q: URLSearchParams): boolean {
+  if (/^\/api\/(users|access|settings|automation|company-holidays)\b/.test(path)) return true;
+  // Activity History is hidden; the progress history that feeds the S-curve and report stays readable.
+  if (path === '/api/audit') return !(q.get('field') === 'progressPercent' && q.get('projectId'));
+  if (method === 'GET') return false;
+  if (path === '/api/holidays' || path === '/api/projects') return true; // holidays, create project
+  if (/^\/api\/projects\/[^/]+$/.test(path)) return true; // edit / delete project details
+  if (/^\/api\/projects\/[^/]+\/(password|po-section|manpower\/settings)$/.test(path)) return true;
+  return false;
 }
 
 export function handler<A extends unknown[]>(fn: (...args: A) => Promise<Response>) {
