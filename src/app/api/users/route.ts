@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { CREDIT, isOwner, USER_DEPARTMENTS } from '@/lib/types';
+import { isOwner, USER_DEPARTMENTS } from '@/lib/types';
 import { audit, body, handler, ok, requireUser } from '@/server/auth';
 import { getStore, HttpError } from '@/server/store';
 
@@ -38,7 +38,7 @@ export const PATCH = handler(async (req: Request) => {
   const store = getStore();
   const target = await store.getUser(id);
   if (!target) throw new HttpError(404, 'User not found');
-  if (isOwner(target)) throw new HttpError(403, CREDIT); // the owner account cannot be changed
+  if (isOwner(target)) throw new HttpError(403, 'Invalid: this account cannot be changed'); // the owner account cannot be changed
   const patch: Record<string, unknown> = {};
   for (const k of ['isActive', 'canEdit', 'canExport', 'canApprove'] as const) if (typeof b[k] === 'boolean') patch[k] = b[k];
   if (typeof b.role === 'string' && ['Admin', 'Department Lead', 'Viewer'].includes(b.role)) patch.role = b.role;
