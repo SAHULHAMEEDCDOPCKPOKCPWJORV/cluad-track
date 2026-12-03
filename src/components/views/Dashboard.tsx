@@ -61,7 +61,7 @@ const overdue = activities.filter((a) => a.progressPercent === 0 && a.plannedSta
 const secKeys = useMemo(() => m.sections.map((s) => s.key), [m]);
 const secColors = useMemo(() => sectionColorMap(secKeys), [secKeys]);
 const ww = useMemo(() => weekWork(activities, scOpts, secKeys, m.hist), [activities, scOpts, secKeys, m]);
-const cv = useMemo(() => criticalView(activities, m.an, secKeys), [activities, m, secKeys]);
+const cv = useMemo(() => criticalView(activities, m.an, secKeys, m.cal), [activities, m, secKeys]);
 const columnRows: ColumnRow[] = [
 ...ww.sections.map((w, i) => { const g = m.sections.find((s) => s.key === w.key); return { no: String(i + 1), name: w.key, color: secColors.get(w.key) ?? C.emerald, planned: w.planned, actual: w.actual, done: `${g?.completed ?? 0}/${g?.total ?? 0}`, forecast: w.forecast, late: w.forecast > w.baseline }; }),
 { no: '', name: 'OVERALL PROJECT', color: C.emerald, planned: sc.plannedToday, actual: sc.actualToday, done: `${k.completed}/${k.total}`, forecast: sc.forecastDate, late: sc.forecastDate > sc.baselineTarget, overall: true },

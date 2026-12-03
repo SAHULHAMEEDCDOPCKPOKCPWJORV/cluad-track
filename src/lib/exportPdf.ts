@@ -22,6 +22,7 @@ const rgb = (hex: string): RGB => { const h = hex.replace('#', ''); return [0, 2
 const mix = (hex: string, a: number): RGB => rgb(hex).map((v) => Math.round(v + (255 - v) * a)) as RGB;
 const INK: RGB = [15, 23, 42], MUTED: RGB = [100, 116, 139], LINE: RGB = [226, 232, 240], SOFT: RGB = [248, 250, 252];
 const GREEN = '#10b981', BLUE = '#3b82f6', ROSE = '#f43f5e', AMBER = '#f59e0b';
+const PLAN_HEX = '#2f80ed', ACT_HEX = '#fbbf24';
 const PX = 3.78; // canvas px per mm at 96 dpi
 const pct = (v: number) => `${v.toFixed(2)}%`;
 const pp = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(2)} pp`;
@@ -43,7 +44,7 @@ export async function exportPdf(x: ExportCtx) {
   const M = 10;
   const p = x.project, k = x.kpis, r = x.report, today = x.today;
   const logo = await logoDataUrl();
-  const TOTAL = 5;
+  const TOTAL = 6;
 
   // Same engine and options as the website dashboard.
   const scOpts: SCurveOptions = { cal: x.cal, today, hint: (a) => x.an.byId.get(a.activityId) };
@@ -351,7 +352,7 @@ export async function exportPdf(x: ExportCtx) {
   if (items.length > shown.length) text(`+ ${items.length - shown.length} more activities`, lx + 6, iy, { size: 7.5, bold: true, color: MUTED });
 
   // ── Page 5: critical activities ─────────────────────────────────────
-  const cv = criticalView(x.activities, x.an, secKeys);
+  const cv = criticalView(x.activities, x.an, secKeys, x.cal);
   page(5, 'Critical Activities', 'Delayed work graded by its threat to the finish: Critical (critical path, >10 days late or on hold) and High (critical path late, or >15 days late)');
   {
     // KPI cards
@@ -430,13 +431,70 @@ export async function exportPdf(x: ExportCtx) {
       text(nm, nx, iy, { size: 6.8, color: [51, 65, 85] });
       const dbx = nx + nameW + 2, dbw = lx + lw - 22 - dbx;
       const dw = Math.max(1, (dbw * it.delayDays) / maxD);
-      doc.setFillColor(...mix(SEVERITY_HEX[it.severity as 'Critical' | 'High'], 0.15)); doc.roundedRect(dbx, iy - 2.9, dw, 3.4, 1, 1, 'F');
+      doc.setFillColor(...rgb(colors.get(it.section) ?? GREEN)); doc.roundedRect(dbx, iy - 2.9, dw, 3.4, 1, 1, 'F');
       text(`+${it.delayDays}d`, dbx + dw + 1.2, iy, { size: 6.6, bold: true, color: rgb('#be123c') });
       text(ddmm(it.forecastEnd), lx + lw - 4, iy, { size: 6.6, color: MUTED, align: 'right' });
       iy += rowH;
     });
     if (cv.items.length > shownC.length) text(`+ ${cv.items.length - shownC.length} more critical / high activities`, lx + 6, iy, { size: 7.5, bold: true, color: MUTED });
     text('Bar = days late.  Right = forecast finish (dd-mm).', lx + 5, by + bh - 2.5, { size: 6.3, color: MUTED });
+  }
+
+  // ── Page 6: critical activity details (planned vs actual, delay, reason) ──
+  page(6, 'Critical Activity Details', 'Planned vs actual progress, delay and the reason entered in the Master Schedule for each critical / high activity');
+  {
+    const ty = 38, th = H - 10 - ty - 1;
+    card(M, ty, W - 2 * M, th, SEVERITY_HEX.Critical);
+    // columns
+    const cSev = M + 4, cAct = M + 18, cPA = M + 104, cDel = cPA + 46, cFc = cDel + 40, cRe = cFc + 20, cEnd = W - M - 4;
+    const hy = ty + 8;
+    const head: [string, number][] = [['SEVERITY', cSev], ['ACTIVITY', cAct], ['PLANNED vs ACTUAL', cPA], ['DELAY', cDel], ['FORECAST', cFc], ['REASON (from Master Schedule)', cRe]];
+    head.forEach(([t2, xx]) => text(t2, xx, hy, { size: 6.8, bold: true, color: MUTED }));
+    doc.setFillColor(...rgb(PLAN_HEX)); doc.roundedRect(cPA + 31, hy - 2.4, 3, 2.4, 0.5, 0.5, 'F');
+    doc.setFillColor(...rgb(ACT_HEX)); doc.roundedRect(cPA + 35, hy - 2.4, 3, 2.4, 0.5, 0.5, 'F');
+    doc.setDrawColor(...LINE); doc.setLineWidth(0.3); doc.line(M + 3, hy + 2.5, W - M - 3, hy + 2.5);
+    const rh = 8.6, maxR = Math.floor((th - 18) / rh);
+    const rowsD = cv.items.slice(0, maxR - (cv.items.length > maxR ? 1 : 0));
+    const maxD = Math.max(1, ...rowsD.map((it) => it.delayDays));
+    let ry = hy + 4;
+    if (!cv.items.length) text('No critical or high-risk activities. The schedule is under control.', M + 6, ry + 8, { size: 9, color: rgb('#059669') });
+    rowsD.forEach((it) => {
+      const sc2 = colors.get(it.section) ?? GREEN, cy = ry + rh / 2;
+      doc.setFillColor(...mix(sc2, 0.92)); doc.roundedRect(M + 3, ry + 0.4, W - 2 * M - 6, rh - 0.8, 1.2, 1.2, 'F');
+      chip(it.severity === 'Critical' ? 'CRIT' : 'HIGH', cSev, cy + 1.2, SEVERITY_HEX[it.severity as 'Critical' | 'High'], { size: 6 });
+      doc.setFillColor(...rgb(sc2)); doc.rect(cAct - 2.5, ry + 1.4, 1.1, rh - 2.8, 'F');
+      text(it.activityId, cAct, cy - 0.6, { size: 7.2, bold: true });
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(7);
+      let nm = clean(it.activityName);
+      while (doc.getTextWidth(nm) > cPA - cAct - 18 && nm.length > 4) nm = `${nm.slice(0, -2)}…`;
+      text(nm, cAct + 13, cy - 0.6, { size: 7, color: [30, 41, 59] });
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(5.8);
+      let sn = clean(it.section);
+      while (doc.getTextWidth(sn) > cPA - cAct - 4 && sn.length > 4) sn = `${sn.slice(0, -2)}…`;
+      text(sn, cAct, cy + 2.8, { size: 5.8, color: rgb(sc2).map((c) => Math.round(c * 0.7)) as RGB });
+      // planned vs actual
+      const pb = (v: number, yy: number, hex: string) => {
+        doc.setFillColor(...mix('#94a3b8', 0.82)); doc.roundedRect(cPA, yy, 30, 1.9, 0.9, 0.9, 'F');
+        if (v > 0) { doc.setFillColor(...rgb(hex)); doc.roundedRect(cPA, yy, Math.max(1.9, (30 * Math.min(100, v)) / 100), 1.9, 0.9, 0.9, 'F'); }
+        text(`${v.toFixed(0)}%`, cPA + 32, yy + 1.7, { size: 6, bold: true, color: [51, 65, 85] });
+      };
+      pb(it.plannedPct, cy - 2.6, PLAN_HEX);
+      pb(it.progress, cy + 0.7, ACT_HEX);
+      // delay
+      const dw = Math.max(1.5, (30 * it.delayDays) / maxD);
+      doc.setFillColor(...rgb(sc2)); doc.roundedRect(cDel, cy - 1.6, dw, 3.2, 1.2, 1.2, 'F');
+      text(`+${it.delayDays}d`, cDel + dw + 1.2, cy + 0.9, { size: 6.8, bold: true, color: rgb('#be123c') });
+      text(fmt(it.forecastEnd), cFc, cy + 0.9, { size: 6.8, color: [51, 65, 85] });
+      // reason (two lines)
+      if (it.reason) {
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(6.6);
+        const lines = (doc.splitTextToSize(clean(it.reason), cEnd - cRe) as string[]).slice(0, 2);
+        if ((doc.splitTextToSize(clean(it.reason), cEnd - cRe) as string[]).length > 2) lines[1] = `${lines[1].slice(0, -1)}…`;
+        lines.forEach((ln, j) => text(ln, cRe, cy - 0.6 + j * 2.9 - (lines.length - 1) * 0.9, { size: 6.6, color: [30, 41, 59] }));
+      } else text('Reason not entered', cRe, cy + 0.9, { size: 6.6, color: rgb('#e11d48') });
+      ry += rh;
+    });
+    if (cv.items.length > rowsD.length) text(`+ ${cv.items.length - rowsD.length} more critical / high activities (see the Master Schedule)`, M + 6, ry + 4, { size: 7.5, bold: true, color: MUTED });
   }
 
   doc.save(`SWELECT_${p.name.replace(/[^\w-]+/g, '_')}_Report_${today}.pdf`);

@@ -153,7 +153,7 @@ export function CriticalPanel({ cv, colors }: { cv: CriticalView; colors: Map<st
           </div>
         ))}
       </div>
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-4">
         <Card title="Critical Activities by Section" right={<div className="flex items-center gap-3 text-xs text-slate-300">{(['Critical', 'High', 'Medium'] as const).map((k) => <span key={k} className="flex items-center gap-1.5"><i className="h-3 w-3 rounded-sm" style={{ background: SEVERITY_HEX[k] }} />{k}</span>)}</div>}>
           <div className="space-y-2">
             {cv.bySection.map((r) => {
@@ -173,21 +173,39 @@ export function CriticalPanel({ cv, colors }: { cv: CriticalView; colors: Map<st
             })}
           </div>
         </Card>
-        <Card title="Top Critical Activities" subtitle={`${cv.items.length} critical / high items, most severe first · bar = days late`}>
-          <div className="max-h-[460px] space-y-1 overflow-y-auto pr-1">
-            {!cv.items.length && <p className="py-6 text-center text-sm text-emerald-300">No critical or high-risk activities. The schedule is under control.</p>}
-            {cv.items.map((it) => (
-              <div key={it.activityId} className="grid grid-cols-[auto_auto_minmax(0,1fr)_minmax(80px,1fr)_auto] items-center gap-2 rounded-lg px-2 py-1.5 text-xs odd:bg-dark-800/60">
-                <span className="rounded-md px-1.5 py-0.5 text-[10px] font-bold" style={{ background: SEVERITY_HEX[it.severity as 'Critical' | 'High'], color: '#fff' }}>{it.severity === 'Critical' ? 'CRIT' : 'HIGH'}</span>
-                <span className="flex items-center gap-1.5 font-mono font-bold text-slate-100"><i className="h-4 w-1 rounded" style={{ background: colors.get(it.section) ?? GREEN }} />{it.activityId}</span>
-                <span className="truncate text-slate-300" title={it.activityName}>{it.activityName}</span>
-                <span className="flex items-center gap-1.5"><span className="h-2.5 rounded-full" style={{ width: `${Math.max(4, (it.delayDays / maxD) * 100)}%`, background: SEVERITY_HEX[it.severity as 'Critical' | 'High'] }} /><span className="font-mono text-[11px] font-bold text-rose-300">+{it.delayDays}d</span></span>
-                <span className="font-mono text-[11px] text-slate-500" title="Forecast finish">{ddmm(it.forecastEnd)}</span>
-              </div>
-            ))}
-          </div>
-        </Card>
       </div>
+      <Card title="Critical Activity Details" subtitle={`${cv.items.length} critical / high items, most severe first · reasons from the Master Schedule`}
+        right={<div className="flex items-center gap-3 text-xs text-slate-300"><span className="flex items-center gap-1.5"><i className="h-2.5 w-3 rounded-sm" style={{ background: PLAN }} />Planned %</span><span className="flex items-center gap-1.5"><i className="h-2.5 w-3 rounded-sm" style={{ background: ACT }} />Actual %</span></div>}>
+        {!cv.items.length ? <p className="py-6 text-center text-sm text-emerald-300">No critical or high-risk activities. The schedule is under control.</p> : (
+          <div className="max-h-[560px] overflow-auto">
+            <table className="w-full min-w-[980px] table-fixed border-separate border-spacing-y-1 text-xs">
+              <colgroup><col className="w-[72px]" /><col className="w-[27%]" /><col className="w-[160px]" /><col className="w-[170px]" /><col className="w-[96px]" /><col /></colgroup>
+              <thead className="sticky top-0 z-10 bg-dark-850 text-[10px] uppercase tracking-wide text-slate-500">
+                <tr><th className="px-2 py-2 text-left">Severity</th><th className="px-2 text-left">Activity</th><th className="px-2 text-left">Planned vs Actual</th><th className="px-2 text-left">Delay</th><th className="px-2 text-center">Forecast</th><th className="px-2 text-left">Reason</th></tr>
+              </thead>
+              <tbody>
+                {cv.items.map((it) => {
+                  const sc2 = colors.get(it.section) ?? GREEN;
+                  return (
+                    <tr key={it.activityId} style={{ background: `${sc2}14` }}>
+                      <td className="rounded-l-lg px-2 py-2"><span className="rounded-md px-1.5 py-0.5 text-[10px] font-bold" style={{ background: SEVERITY_HEX[it.severity as 'Critical' | 'High'], color: '#fff' }}>{it.severity === 'Critical' ? 'CRIT' : 'HIGH'}</span></td>
+                      <td className="px-2"><div className="flex items-center gap-2"><i className="h-8 w-1 shrink-0 rounded" style={{ background: sc2 }} /><div className="min-w-0"><div className="truncate"><b className="font-mono text-slate-100">{it.activityId}</b> <span className="text-slate-200">{it.activityName}</span></div><div className="truncate text-[10px]" style={{ color: sc2 }}>{it.section}</div></div></div></td>
+                      <td className="px-2">
+                        {[{ v: it.plannedPct, c: PLAN }, { v: it.progress, c: ACT }].map((b, i) => (
+                          <div key={i} className="flex items-center gap-1.5 py-0.5"><div className="h-2 w-24 rounded-full bg-dark-700"><div className="h-full rounded-full" style={{ width: `${Math.min(100, b.v)}%`, background: b.c }} /></div><span className="font-mono text-[10px] text-slate-300">{b.v.toFixed(0)}%</span></div>
+                        ))}
+                      </td>
+                      <td className="px-2"><div className="flex items-center gap-1.5"><div className="h-3 rounded-full" style={{ width: `${Math.max(6, (it.delayDays / maxD) * 110)}px`, background: sc2 }} /><span className="font-mono text-[11px] font-bold text-rose-300">+{it.delayDays}d</span></div></td>
+                      <td className="whitespace-nowrap px-2 text-center font-mono text-[11px] text-slate-300">{fmt(it.forecastEnd)}</td>
+                      <td className="rounded-r-lg px-2">{it.reason ? <span className="line-clamp-2 text-slate-200" title={it.reason}>{it.reason}</span> : <span className="flex items-center gap-1 text-[11px] text-rose-400"><AlertTriangle className="h-3.5 w-3.5" />Reason not entered</span>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
     </div>
   );
 }
