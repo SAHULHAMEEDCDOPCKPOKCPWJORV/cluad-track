@@ -327,14 +327,14 @@ export default function GanttView() {
             const late = s.forecastFinish > s.finish;
             return (
               <div key={s.key} className="flex items-center gap-3 text-xs">
-                <div className="w-56 shrink-0 truncate text-slate-300"><span className="mr-1.5 text-slate-500">{i + 1}.</span>{s.key}</div>
+                <div className="w-28 shrink-0 truncate text-slate-300 sm:w-56"><span className="mr-1.5 text-slate-500">{i + 1}.</span>{s.key}</div>
                 <div className="relative h-5 flex-1 rounded bg-dark-900">
                   <div className="absolute top-0.5 h-4 rounded border" style={{ left: `${left}%`, width: `${width}%`, borderColor: colorOf(s.key) }} />
                   <div className="absolute top-1.5 h-2 rounded opacity-50" style={{ left: `${left}%`, width: `${fw}%`, background: late ? C.rose : C.emerald }} />
                   <div className="absolute top-1.5 h-2 rounded" style={{ left: `${left}%`, width: `${(fw * s.actual) / 100}%`, background: C.amber }} />
                   <div className="absolute top-0 h-5 w-px bg-solar-gold" style={{ left: `${(diffDays(start, m.today) / total) * 100}%` }} />
                 </div>
-                <div className="w-28 shrink-0 text-right font-mono text-slate-400">{s.actual}% · <span className={late ? 'text-brand-rose' : 'text-brand-emerald'}>{fmt(s.forecastFinish).slice(0, 5)}</span></div>
+                <div className="w-24 shrink-0 text-right font-mono text-[11px] text-slate-400 sm:w-28 sm:text-xs">{s.actual}% · <span className={late ? 'text-brand-rose' : 'text-brand-emerald'}>{fmt(s.forecastFinish).slice(0, 5)}</span></div>
               </div>
             );
           })}

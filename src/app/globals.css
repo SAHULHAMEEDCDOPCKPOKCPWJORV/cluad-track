@@ -215,3 +215,29 @@ html.light tbody tr:not(.sec-row):hover > td { background-color: #d1fae5 !import
 .row-hover:hover > .gantt-cells { background-color: #0c3346 !important; box-shadow: inset 4px 0 0 #38bdf8; }
 html.light .row-hover:hover { background-color: rgba(56, 189, 248, 0.16) !important; }
 html.light .row-hover:hover > .gantt-cells { background-color: #e0f2fe !important; }
+
+/* Phones / narrow screens: grid and flex children may shrink, so wide content scrolls inside its own box instead of widening the page. */
+.grid > * { min-width: 0; }
+
+/* ── Phones (Android + iPhone, browser and installed app) ── */
+html {
+  -webkit-text-size-adjust: 100%;   /* no text inflation when the phone is turned sideways */
+  touch-action: manipulation;       /* no double-tap zoom, so double-tap editing works on phones */
+  -webkit-tap-highlight-color: transparent;
+}
+body { overscroll-behavior-y: none; }
+/* Notched iPhones: keep content and floating buttons clear of the notch and the home bar. */
+@supports (padding: env(safe-area-inset-bottom)) {
+  body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+  .fixed.bottom-4 { bottom: calc(1rem + env(safe-area-inset-bottom)) !important; }
+  .fixed.bottom-0 { padding-bottom: calc(0.75rem + env(safe-area-inset-bottom)) !important; }
+  .fixed.top-0.inset-x-0 { padding-top: env(safe-area-inset-top); }
+  aside.fixed { padding-bottom: env(safe-area-inset-bottom); padding-top: env(safe-area-inset-top); }
+}
+/* iPhone zooms the page when a text box smaller than 16px is tapped; use 16px on touch screens. */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea { font-size: 16px !important; }
+}
+
+/* Signed in on a phone / tablet: colour mode and install are in the menu, so the floating buttons do not cover the page. */
+@media (max-width: 1023px) { body.in-app .float-ctl { display: none !important; } }

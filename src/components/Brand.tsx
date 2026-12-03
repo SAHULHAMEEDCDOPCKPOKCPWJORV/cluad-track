@@ -24,13 +24,13 @@ export function SidebarLogo() {
 
 export function PageHeader({ title, badge, subtitle, right }: { title: string; badge?: ReactNode; subtitle?: ReactNode; right?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-4">
-      <div className="min-w-0 flex-1">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+      <div className="min-w-[min(100%,15rem)] flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-xl font-bold text-white md:text-2xl">{title}</h2>
+          <h2 className="text-xl font-bold leading-tight text-white md:text-2xl">{title}</h2>
           {badge && <span className="rounded-md border border-solar-amber/40 bg-solar-amber/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-solar-gold">{badge}</span>}
         </div>
-        {subtitle && <p className="mt-0.5 truncate text-xs text-slate-400 md:text-sm">{subtitle}</p>}
+        {subtitle && <p className="mt-0.5 text-xs text-slate-400 md:truncate md:text-sm">{subtitle}</p>}
       </div>
       {right}
     </div>
@@ -47,18 +47,18 @@ export function ProjectInfoBar({ project, days, packages, fmtDate }: { project: 
     { l: 'Work Packages', v: String(packages), c: 'text-violet-300' },
   ];
   return (
-    <div className="grid overflow-hidden rounded-2xl border border-dark-700 bg-dark-850 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1fr)_auto_auto_auto_auto_auto]">
-      <div className="min-w-0 border-b border-dark-700 px-4 py-3 sm:col-span-2 xl:col-span-1 xl:border-b-0 xl:border-r">
+    <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-dark-700 bg-dark-850 xl:grid-cols-[minmax(220px,1fr)_auto_auto_auto_auto_auto]">
+      <div className="col-span-2 min-w-0 border-b border-dark-700 px-4 py-3 xl:col-span-1 xl:border-b-0 xl:border-r">
         <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Project</div>
         <div className="line-clamp-2 text-base font-bold leading-snug text-white" title={project.name}>{project.name}</div>
         {loc && <div className="truncate text-xs text-slate-400">{loc}</div>}
       </div>
-      <div className="border-b border-dark-700 px-4 py-3 sm:border-r xl:border-b-0 xl:px-5">
+      <div className="border-b border-r border-dark-700 px-4 py-2.5 xl:border-b-0 xl:px-5 xl:py-3">
         <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Project ID</div>
         <div className="mt-1 inline-flex rounded-lg border border-brand-emerald/40 bg-brand-emerald/10 px-2.5 py-1 font-mono text-sm font-bold tracking-wide text-emerald-300">{project.projectCode || '—'}</div>
       </div>
       {cells.map((c, i) => (
-        <div key={c.l} className={`border-b border-dark-700 px-4 py-3 xl:border-b-0 xl:px-5 ${i < cells.length - 1 ? 'xl:border-r' : ''} ${i % 2 === 0 ? 'sm:border-r' : ''}`}>
+        <div key={c.l} className={`border-dark-700 px-4 py-2.5 xl:border-b-0 xl:px-5 xl:py-3 ${['border-b xl:border-r', 'col-span-2 border-b xl:col-span-1 xl:border-r', 'border-r', ''][i] ?? ''}`}>
           <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{c.l}</div>
           <div className={`mt-1 whitespace-nowrap font-mono text-sm font-bold ${c.c ?? 'text-white'}`}>{c.v}</div>
         </div>

@@ -8,11 +8,13 @@ export const metadata: Metadata = {
   title: 'SWELECT Project Control',
   description: 'Enterprise Solar EPC & IPP project management, scheduling and project control',
   applicationName: 'SWELECT Project Control',
-  icons: { icon: [{ url: '/icons/icon-192.png', sizes: '192x192' }, { url: '/swelect-mark.png' }], apple: '/icons/apple-touch-icon.png' },
+  icons: { icon: [{ url: '/icons/icon-192.png', sizes: '192x192' }, { url: '/swelect-mark.png' }], apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180' }] },
   appleWebApp: { capable: true, title: 'SWELECT PC', statusBarStyle: 'black' },
+  other: { 'mobile-web-app-capable': 'yes' },
   formatDetection: { telephone: false },
 };
-export const viewport: Viewport = { themeColor: '#090d16' };
+// Phones: fit the screen width, use the full screen on notched iPhones (safe areas handled in CSS).
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#090d16' };
 
 // Applies the saved Dark / Light choice before the page is drawn (no flash).
 const themeScript = `try{var t=localStorage.getItem('swelect-theme');if(t==='light'){document.documentElement.classList.remove('dark');document.documentElement.classList.add('light');}}catch(e){}`;

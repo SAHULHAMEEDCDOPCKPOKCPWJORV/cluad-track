@@ -142,7 +142,8 @@ export default function CalendarView() {
 
       <div className="grid gap-4 xl:grid-cols-3">
         <Card title={`Gazetted Holidays ${year}`} subtitle={`${yearHols.length} days · dates of moon-based festivals may shift`} className="xl:col-span-2" bodyClass="p-0">
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] text-sm">
             <tbody>
               {yearHols.map((h) => (
                 <tr key={h.date} className="border-t border-dark-800">
@@ -156,6 +157,7 @@ export default function CalendarView() {
               {!yearHols.length && <tr><td className="px-4 py-6 text-center text-slate-500">No holidays recorded for {year}. {isAdmin ? 'Add them below.' : 'Ask the Planning admin to add them.'}</td></tr>}
             </tbody>
           </table>
+          </div>
           {isAdmin && (
             <div className="flex flex-wrap items-end gap-2 border-t border-dark-700 p-4">
               <Field label="Date"><Input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></Field>

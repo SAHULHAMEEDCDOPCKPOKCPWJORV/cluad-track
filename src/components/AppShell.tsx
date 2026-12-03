@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
 import {
-  DatabaseBackup, LayoutGrid, GanttChartSquare, FileSpreadsheet, AlertCircle, FolderOpen, CalendarDays, History, Users, LogOut, KeyRound, Menu, PanelLeftClose, PanelLeftOpen,
+  DatabaseBackup, Download, LayoutGrid, GanttChartSquare, FileSpreadsheet, AlertCircle, FolderOpen, CalendarDays, History, Users, LogOut, KeyRound, Menu, PanelLeftClose, PanelLeftOpen,
   CheckCircle2, XCircle, Lock, SlidersHorizontal, Zap, Cloud, Save, FileText, Loader2, Home, HardHat, Newspaper, ShieldCheck, BarChart3, Users2, Plug, UserCog,
 } from 'lucide-react';
 import { api, ApiError, type LiveChange, type ProjectSummary } from '@/lib/api';
@@ -33,6 +33,8 @@ import LeadsView from './views/LeadsView';
 import SettingsView from './views/SettingsView';
 import AccessView from './views/AccessView';
 import BackupView from './views/BackupView';
+import ThemeToggle from './ThemeToggle';
+import { INSTALL_OPEN_EVENT, useInstallAvailable } from './InstallApp';
 
 export type View = 'home' | 'projects' | 'setup' | 'schedule' | 'gantt' | 'dashboard' | 'manpower' | 'delays' | 'calendar' | 'news' | 'reputation' | 'social' | 'leads' | 'users' | 'audit' | 'access' | 'backup' | 'settings';
 
@@ -164,6 +166,9 @@ function Workspace({ user, storeKind, onLogout, onUser }: { user: SessionUser; s
   const [loading, setLoading] = useState(true);
   const [toasts, setToasts] = useState<{ id: number; msg: string; kind: 'ok' | 'err' }[]>([]);
   const [navOpen, setNavOpen] = useState(false);
+  const installAvailable = useInstallAvailable();
+  // Signed in: on phones the floating colour / install buttons move into the menu (see globals.css .in-app)
+  useEffect(() => { document.body.classList.add('in-app'); return () => document.body.classList.remove('in-app'); }, []);
   // Computer screens: the sidebar can be collapsed to a narrow icon strip (remembered on this device).
   const [mini, setMini] = useState(false);
   useEffect(() => { try { setMini(localStorage.getItem('swelect.sidebar') === 'mini'); } catch { /* storage unavailable */ } }, []);
@@ -425,6 +430,11 @@ function Workspace({ user, storeKind, onLogout, onUser }: { user: SessionUser; s
               </div>
             ))}
           </nav>
+          {/* Phones: colour mode and install live in the menu instead of floating over the page */}
+          <div className="flex items-center justify-between gap-2 border-t border-dark-700 px-4 pt-3 lg:hidden">
+            <ThemeToggle inline />
+            {installAvailable && <button type="button" onClick={() => { setNavOpen(false); window.dispatchEvent(new Event(INSTALL_OPEN_EVENT)); }} className="flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300"><Download className="h-3.5 w-3.5" />Install app</button>}
+          </div>
           <div className={clsx('border-t border-dark-700 p-4', mini && 'lg:px-2')}>
             <div className={clsx('flex items-center gap-3 rounded-xl border border-dark-700 bg-dark-900 p-3', mini && 'lg:flex-col lg:gap-2 lg:px-1')}>
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-solar-amber/20 text-xs font-extrabold text-solar-gold" title={user.email}>{user.department}</div>
@@ -494,7 +504,7 @@ function Workspace({ user, storeKind, onLogout, onUser }: { user: SessionUser; s
               <span className="hidden items-center gap-1.5 rounded-lg border border-solar-amber/40 bg-dark-900 px-3 py-1.5 text-xs font-bold text-solar-gold sm:flex"><span className="h-2 w-2 rounded-full bg-solar-gold" />{user.department}</span>
             </div>
           </header>
-          <main className="flex-1 px-3 py-4 sm:px-4 sm:py-5 lg:px-6">{body}</main>
+          <main className="flex-1 px-3 pb-24 pt-4 sm:px-4 sm:pt-5 lg:px-6 lg:pb-8">{body}</main>
           <footer className="border-t border-dark-800 px-6 py-3 text-center text-[11px] text-slate-500">SWELECT Energy Systems Limited · Powering the world responsibly · Confidential</footer>
         </div>
 

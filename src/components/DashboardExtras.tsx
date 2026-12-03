@@ -107,7 +107,7 @@ export function LastTwoWeeks({ ww, colors }: { ww: WeekWork; colors: Map<string,
           </div>}>
           <div className="space-y-2.5">
             {ww.sections.map((s) => (
-              <div key={s.key} className="grid grid-cols-[minmax(0,210px)_1fr] items-center gap-3">
+              <div key={s.key} className="grid grid-cols-1 items-center gap-1 sm:grid-cols-[minmax(0,210px)_1fr] sm:gap-3">
                 <span className="flex items-center gap-2 truncate text-xs font-semibold text-slate-200" title={s.key}><i className="h-4 w-1 shrink-0 rounded" style={{ background: colors.get(s.key) ?? GREEN }} /><span className="truncate">{s.key}</span></span>
                 <div className="space-y-1">
                   {[{ v: s.prev, c: PREV, strong: false, on: show.prev }, { v: s.last, c: GREEN, strong: true, on: show.last }].filter((b) => b.on).map((b, i) => (
@@ -131,7 +131,7 @@ export function LastTwoWeeks({ ww, colors }: { ww: WeekWork; colors: Map<string,
                 <span className="w-14 shrink-0 font-mono font-bold text-slate-100">{it.a.activityId}</span>
                 <span className="min-w-0 flex-1 truncate text-slate-300" title={it.a.activityName}>{it.a.activityName}</span>
                 <span className={clsx('shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-bold', KIND_CLS[it.kind])}>{it.kind}</span>
-                <span className="w-20 shrink-0 text-right font-mono text-[10px] text-slate-500">{it.note.replace('->', '→')}</span>
+                <span className="hidden w-20 shrink-0 text-right font-mono text-[10px] text-slate-500 sm:inline">{it.note.replace('->', '→')}</span>
               </div>
             ))}
           </div>
@@ -168,9 +168,9 @@ export function CriticalPanel({ cv, colors }: { cv: CriticalView; colors: Map<st
             {cv.bySection.map((r) => {
               const tot = r.Critical + r.High + r.Medium, color = colors.get(r.key) ?? GREEN;
               return (
-                <div key={r.key} className="grid grid-cols-[minmax(0,190px)_1fr_auto] items-center gap-3 rounded-xl px-3 py-2" style={{ background: `${color}1a` }}>
+                <div key={r.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-xl px-3 py-2 sm:grid-cols-[minmax(0,190px)_1fr_auto]" style={{ background: `${color}1a` }}>
                   <span className="flex items-center gap-2 truncate text-xs font-bold text-slate-100" title={r.key}><i className="h-4 w-1 shrink-0 rounded" style={{ background: color }} /><span className="truncate">{r.key}</span></span>
-                  <div className="flex items-center gap-2">
+                  <div className="order-last col-span-2 flex items-center gap-2 sm:order-none sm:col-span-1">
                     <div className="flex h-5 overflow-hidden rounded-md" style={{ width: `${(tot / maxN) * 88}%`, minWidth: tot ? 6 : 0 }}>
                       {(['Critical', 'High', 'Medium'] as const).map((k) => r[k] > 0 && <div key={k} className="flex items-center justify-center font-mono text-[10px] font-bold" style={{ width: `${(r[k] / tot) * 100}%`, background: SEVERITY_HEX[k], color: k === 'Medium' ? '#0f172a' : '#fff' }}>{r[k] / tot > 0.12 ? r[k] : ''}</div>)}
                     </div>

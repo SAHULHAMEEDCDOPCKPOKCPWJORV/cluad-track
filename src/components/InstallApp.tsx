@@ -13,6 +13,22 @@ const HIDE_KEY = 'swelect-install-hidden';
 const HIDE_DAYS = 14;
 const SHOW_DELAY_MS = 1500;
 
+/** The phone menu shows its own "Install app" button; these let it know when installing is possible and open the popup. */
+export const INSTALL_OPEN_EVENT = 'swelect:install-open';
+const AVAILABLE_EVENT = 'swelect:install-available';
+let available = false;
+const setAvailable = (v: boolean) => { available = v; window.dispatchEvent(new Event(AVAILABLE_EVENT)); };
+export function useInstallAvailable() {
+  const [v, setV] = useState(false);
+  useEffect(() => {
+    const on = () => setV(available);
+    on();
+    window.addEventListener(AVAILABLE_EVENT, on);
+    return () => window.removeEventListener(AVAILABLE_EVENT, on);
+  }, []);
+  return v;
+}
+
 export default function InstallApp() {
   const [prompt, setPrompt] = useState<PromptEvent | null>(null);
   const [ios, setIos] = useState(false);
@@ -39,8 +55,10 @@ export default function InstallApp() {
 
     const onPrompt = (e: Event) => { e.preventDefault(); setPrompt(e as PromptEvent); show(); };
     const onInstalled = () => { setOpen(false); setPrompt(null); setInstalled(true); remember(); };
+    const onOpen = () => setOpen(true);
     window.addEventListener('beforeinstallprompt', onPrompt);
     window.addEventListener('appinstalled', onInstalled);
+    window.addEventListener(INSTALL_OPEN_EVENT, onOpen);
 
     if (isIos && isSafari) { setIos(true); show(); }
 
@@ -48,6 +66,7 @@ export default function InstallApp() {
       clearTimeout(timer);
       window.removeEventListener('beforeinstallprompt', onPrompt);
       window.removeEventListener('appinstalled', onInstalled);
+      window.removeEventListener(INSTALL_OPEN_EVENT, onOpen);
     };
   }, []);
 
@@ -66,13 +85,15 @@ export default function InstallApp() {
     remember();
   }
 
-  if (installed || (!prompt && !ios)) return null;
+  const canInstall = !installed && (!!prompt || ios);
+  useEffect(() => { setAvailable(canInstall); }, [canInstall]);
+  if (!canInstall) return null;
 
   if (!open) {
     return (
       <button
         onClick={() => setOpen(true)}
-        className="fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-full border border-white/15 bg-[#0f1523]/95 px-4 py-2 text-xs font-semibold text-amber-300 shadow-lg backdrop-blur hover:bg-[#161e31] print:hidden"
+        className="float-ctl fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-full border border-white/15 bg-[#0f1523]/95 px-4 py-2 text-xs font-semibold text-amber-300 shadow-lg backdrop-blur hover:bg-[#161e31] print:hidden"
       >
         <Download size={14} /> Install app
       </button>

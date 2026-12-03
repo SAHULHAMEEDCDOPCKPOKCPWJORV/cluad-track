@@ -187,9 +187,9 @@ badge={<span className="ml-1 shrink-0"><Badge color={!rs.spiValid ? C.slate : rs
 const color = !s.spiValid ? C.slate : s.spi >= 0.95 ? C.emerald : s.spi >= 0.85 ? C.amber : C.rose;
 return (
 <div key={s.key}>
-<div className="mb-1 flex items-center justify-between text-xs">
-<span className="truncate text-slate-200">{s.key}</span>
-<span className="font-mono text-slate-400"><span style={{ color }}>{s.actual.toFixed(2)}%</span> / {s.planned.toFixed(2)}% · SPI {fmtSpi(s)}</span>
+<div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 text-xs">
+<span className="min-w-0 truncate text-slate-200">{s.key}</span>
+<span className="shrink-0 whitespace-nowrap font-mono text-slate-400"><span style={{ color }}>{s.actual.toFixed(2)}%</span> / {s.planned.toFixed(2)}% · SPI {fmtSpi(s)}</span>
 </div>
 <div className="relative h-3 overflow-hidden rounded-full bg-dark-700">
 <div className="sw-grow absolute h-full rounded-full bg-brand-cyan/30" style={{ width: `${s.planned}%` }} />
