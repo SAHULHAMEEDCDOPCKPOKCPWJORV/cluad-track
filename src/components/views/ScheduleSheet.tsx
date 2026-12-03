@@ -3,8 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { Upload, Download, Save, Lock, Plus, Search, PauseCircle, Trash2, ChevronDown, ChevronRight, Pencil, Columns3, CheckCircle2, Undo2, FileDown, LayoutGrid } from 'lucide-react';
 import { useApp } from '../AppShell';
-import { Card, Button, C, DEPT_COLORS, SERIES, Select, Input, Modal, Field, StatusBadge } from '../ui';
-import { VBars } from '../charts';
+import { Button, SERIES, Select, Input, Modal, Field, StatusBadge } from '../ui';
 import { PageHeader, ProjectInfoBar } from '../Brand';
 import { api } from '@/lib/api';
 import type { Activity } from '@/lib/types';
@@ -12,7 +11,7 @@ import { ACTUAL_FIELDS, isActualsOnly } from '@/lib/types';
 import { DEPARTMENTS } from '@/lib/types';
 import { SECTION_NAMES, CUSTOM_SECTION } from '@/lib/master';
 import { downloadTemplate } from '@/lib/excelImport';
-import { fmt, addDays, toDate, isValidIso, type WorkCalendar } from '@/lib/calendar';
+import { fmt, isValidIso, type WorkCalendar } from '@/lib/calendar';
 import { weightsFor } from '@/lib/schedule';
 import { generateReport } from '@/lib/report';
 import ImportModal from './ImportModal';
@@ -166,27 +165,6 @@ export default function ScheduleSheet() {
   const wd = cal.countWorking(project!.plannedStartDate, project!.plannedEndDate);
   const toggle = (s: string) => setCollapsed((c) => { const n = new Set(c); if (n.has(s)) n.delete(s); else n.add(s); return n; });
 
-  const hist = useMemo(() => {
-    const b = [{ name: '0%', n: 0 }, { name: '1–25', n: 0 }, { name: '26–50', n: 0 }, { name: '51–75', n: 0 }, { name: '76–99', n: 0 }, { name: '100%', n: 0 }];
-    for (const a of activities) {
-      const p = a.progressPercent;
-      b[p <= 0 ? 0 : p <= 25 ? 1 : p <= 50 ? 2 : p <= 75 ? 3 : p < 100 ? 4 : 5].n++;
-    }
-    return b;
-  }, [activities]);
-  const load = useMemo(() => {
-    const months = new Map<string, Record<string, number>>();
-    for (const a of activities) {
-      if (a.isMilestone) continue;
-      for (let d = a.plannedStartDate; d <= a.plannedEndDate; d = addDays(d, 7)) {
-        const key = toDate(d).toLocaleString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' });
-        const row = months.get(key) ?? {};
-        row[String(a.department)] = (row[String(a.department)] ?? 0) + 1;
-        months.set(key, row);
-      }
-    }
-    return [...months.entries()].map(([month, r]) => ({ month, ...r }));
-  }, [activities]);
 
   const th = 'whitespace-nowrap border-b border-dark-600 px-3 py-3 text-left text-[13px] font-semibold';
   const cellIn = (a: Activity, k: string, type: 'date' | 'number', extra?: Record<string, unknown>) => {
@@ -346,10 +324,6 @@ export default function ScheduleSheet() {
         </div>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-3">
-        <Card title="Progress Distribution" subtitle="Activities by % complete"><VBars data={hist} xKey="name" bars={[{ key: 'n', name: 'Activities', color: C.amber }]} height={200} /></Card>
-        <Card title="Monthly Workload by Department" subtitle="Activity-weeks planned per month" className="xl:col-span-2"><VBars data={load} xKey="month" stacked height={200} bars={DEPARTMENTS.map((d) => ({ key: d, name: d, color: DEPT_COLORS[d] }))} /></Card>
-      </div>
 
       <datalist id="incharge-list">{inchargeNames.map((n) => <option key={n} value={n} />)}</datalist>
       <ImportModal open={importOpen} onClose={() => setImportOpen(false)} />
