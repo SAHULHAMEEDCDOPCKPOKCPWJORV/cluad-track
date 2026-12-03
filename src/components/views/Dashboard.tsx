@@ -1,12 +1,11 @@
 'use client';
 import { useMemo, useState } from 'react';
-import { Activity as ActIcon, CheckCircle2, Clock, PauseCircle, AlertOctagon, TrendingUp, TrendingDown, CalendarClock, Route, Hourglass, ListChecks } from 'lucide-react';
+import { CheckCircle2, TrendingUp, TrendingDown, CalendarClock, Hourglass, ListChecks } from 'lucide-react';
 import { useApp } from '../AppShell';
 import { Card, C, STATUS_COLORS, DEPT_COLORS, Badge } from '../ui';
-import { SCurveChart, Donut, Legendish, Gauge, Ring, HBars, Sparkline } from '../charts';
-import { fmt, fmtShort, toDate, addDays as addDaysIso } from '@/lib/calendar';
-import { fmtSpi, periodProgress } from '@/lib/schedule';
-import { VBars } from '../charts';
+import { Donut, Legendish, Gauge, Ring, Sparkline } from '../charts';
+import { fmt } from '@/lib/calendar';
+import { fmtSpi } from '@/lib/schedule';
 import { CountUp } from '../motion';
 import { ShieldCheck, TriangleAlert, XCircle as XIcon } from 'lucide-react';
 import { projectHealth } from '@/lib/report';
@@ -54,16 +53,6 @@ return { s, r, color: groupBy === 'department' ? DEPT_COLORS[s.key] ?? C.amber :
 },
 [m, activities, groupBy, scOpts],
 );
-// Weekly / monthly progress analysis: earned in each period and cumulative, from the same engine curve.
-const [period, setPeriod] = useState<'week' | 'month'>('week');
-const periods = useMemo(() => {
-const rows = periodProgress(sc.points, period);
-const cur = rows.findIndex((r) => (period === 'week' ? r.period >= m.today : r.period >= m.today.slice(0, 7)));
-const ti = cur < 0 ? rows.length - 1 : cur;
-const view = period === 'week' ? rows.slice(Math.max(0, ti - 16), ti + 8) : rows;
-const label = (p: string) => (period === 'week' ? `${p.slice(8, 10)}-${p.slice(5, 7)}` : toDate(`${p}-01`).toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' }));
-return view.map((r) => ({ ...r, label: label(r.period), Planned: Math.round(r.plannedEarned * 100) / 100, Actual: r.actualEarned == null ? 0 : Math.round(r.actualEarned * 100) / 100 }));
-}, [m, sc, period]);
 const overdue = activities.filter((a) => a.progressPercent === 0 && a.plannedStartDate < m.today && a.status !== 'On Hold').length;
 const spark = sc.points.filter((p) => p.actual != null).map((p) => p.actual as number);
 
@@ -71,18 +60,13 @@ const tiles = [
 { label: 'Overall Progress', value: `${sc.actualToday.toFixed(2)}%`, num: sc.actualToday, dec: 2, suf: '%', icon: <TrendingUp className="h-4 w-4" />, color: C.amber, ring: sc.actualToday },
 { label: 'Planned Progress', value: `${sc.plannedToday.toFixed(2)}%`, num: sc.plannedToday, dec: 2, suf: '%', icon: <ListChecks className="h-4 w-4" />, color: C.cyan, ring: sc.plannedToday },
 { label: 'Schedule Variance', value: `${sc.variance > 0 ? '+' : ''}${sc.variance.toFixed(2)} pp`, num: sc.variance, dec: 2, suf: ' pp', plus: true, icon: sc.variance >= 0 ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />, color: sc.variance >= 0 ? C.emerald : C.rose },
-{ label: 'Total Activities', value: k.total, num: k.total, dec: 0, icon: <ActIcon className="h-4 w-4" />, color: C.violet },
-{ label: 'Completed', value: k.completed, num: k.completed, dec: 0, icon: <CheckCircle2 className="h-4 w-4" />, color: STATUS_COLORS.Completed, ring: (k.completed / (k.total || 1)) * 100 },
-{ label: 'In Progress', value: k.inProgress, num: k.inProgress, dec: 0, icon: <Clock className="h-4 w-4" />, color: STATUS_COLORS['In Progress'], ring: (k.inProgress / (k.total || 1)) * 100 },
-{ label: 'Delayed', value: k.delayed, num: k.delayed, dec: 0, icon: <AlertOctagon className="h-4 w-4" />, color: STATUS_COLORS.Delayed, ring: (k.delayed / (k.total || 1)) * 100 },
-{ label: 'On Hold', value: k.onHold, num: k.onHold, dec: 0, icon: <PauseCircle className="h-4 w-4" />, color: STATUS_COLORS['On Hold'], ring: (k.onHold / (k.total || 1)) * 100 },
-{ label: 'Critical Path Delays', value: k.criticalDelays, num: k.criticalDelays, dec: 0, icon: <Route className="h-4 w-4" />, color: k.criticalDelays ? C.rose : C.emerald },
+{ label: 'Activities Completed', value: `${k.completed} / ${k.total}`, icon: <CheckCircle2 className="h-4 w-4" />, color: STATUS_COLORS.Completed, ring: (k.completed / (k.total || 1)) * 100 },
 { label: 'Forecast Finish', value: fmt(sc.forecastDate), sub: fcDelay > 0 ? `+${fcDelay} wd · ${overdue} overdue not started` : 'On / ahead of plan', hint: `Latest forecast / actual finish in the schedule. Baseline target ${fmt(sc.baselineTarget)}.`, icon: <CalendarClock className="h-4 w-4" />, color: fcDelay > 0 ? C.rose : C.emerald },
 { label: 'Working Days Left', value: k.workingDaysRemaining, num: k.workingDaysRemaining, dec: 0, sub: `Planned finish ${fmt(sc.baselineTarget)}`, icon: <Hourglass className="h-4 w-4" />, color: C.gold },
 ];
-const PROGRESS_TILES = ['Overall Progress', 'Planned Progress', 'Schedule Variance', 'Forecast Finish', 'Working Days Left', 'Critical Path Delays'];
+const PROGRESS_TILES = ['Overall Progress', 'Planned Progress', 'Schedule Variance', 'Forecast Finish', 'Working Days Left', 'Activities Completed'];
 const byLabel = (l: string) => tiles.find((t) => t.label === l)!;
-const tileRows = [PROGRESS_TILES.map(byLabel), tiles.filter((t) => !PROGRESS_TILES.includes(t.label))];
+const tileRows = [PROGRESS_TILES.map(byLabel)];
 
 return (
 <div className="space-y-5">
@@ -102,9 +86,9 @@ return (
 <Card className="xl:col-span-1" bodyClass="flex h-full items-center justify-center p-3"><Gauge maxWidth={200} value={(k.completed / (k.total || 1)) * 100} display={`${k.completed}/${k.total}`} label="Activities complete" color={C.emerald} /></Card>
 </div>
 
-{/* KPI tiles: progress row, then activity status row; each row fills the width */}
+{/* KPI tiles: six tiles, so rows are always full (2, 3 or 6 across) */}
 {tileRows.map((row, ri) => (
-<div key={ri} className={`grid grid-cols-2 gap-3 sm:grid-cols-3 ${ri === 0 ? 'min-[1440px]:grid-cols-6' : 'lg:grid-cols-5'}`}>
+<div key={ri} className="grid grid-cols-2 gap-3 sm:grid-cols-3 min-[1440px]:grid-cols-6">
 {row.map((t, ti) => (
 <div key={t.label} style={{ ['--i' as string]: ti + ri * 6 }} title={'hint' in t ? (t as { hint?: string }).hint : undefined} className={`sw-rise sw-lift flex min-h-[84px] items-center gap-3 rounded-xl border border-dark-700 bg-dark-850/80 p-3 ${ti === tiles.length - 1 && tiles.length % 7 === 6 ? '2xl:col-span-2' : ''}`}>
 {t.ring != null ? (
@@ -204,65 +188,6 @@ return (
 </div>
 </Card>
 
-{/* Weekly / monthly progress analysis */}
-<div>
-<Card title={period === 'week' ? 'Weekly Progress Analysis' : 'Monthly Progress Analysis'} subtitle={period === 'week' ? 'Planned vs achieved % earned per week (week ending Sunday) · last 16 + next 8 weeks' : 'Planned vs achieved % earned per month, with cumulative totals'}
-right={<div className="flex rounded-lg border border-dark-600 bg-dark-900 p-1 text-xs">{(['week', 'month'] as const).map((k2) => <button key={k2} onClick={() => setPeriod(k2)} className={`rounded-md px-3 py-1 font-semibold ${period === k2 ? 'bg-brand-blue text-white' : 'text-slate-400 hover:text-white'}`}>{k2 === 'week' ? 'Weekly' : 'Monthly'}</button>)}</div>}>
-<VBars data={periods.map((r) => ({ label: r.label, Planned: r.Planned, Actual: r.Actual }))} xKey="label" height={230} unit="%" bars={[{ key: 'Planned', name: period === 'week' ? 'Planned / week' : 'Planned / month', color: C.cyan }, { key: 'Actual', name: period === 'week' ? 'Achieved / week' : 'Achieved / month', color: C.amber }]} />
-<div className="mt-3 max-h-56 overflow-auto rounded-lg border border-dark-700">
-<table className="grid-table w-full text-xs">
-<thead className="sticky top-0"><tr>{[period === 'week' ? 'Week ending' : 'Month', 'Planned earned', 'Planned cumulative', 'Actual earned', 'Actual cumulative', 'Variance'].map((h) => <th key={h} className="px-2 py-1.5 text-center text-slate-300">{h}</th>)}</tr></thead>
-<tbody>
-{periods.map((r) => {
-const cur = period === 'week' ? r.period >= m.today && addDaysIso(r.period, -6) <= m.today : r.period === m.today.slice(0, 7);
-return (
-<tr key={r.period} className={cur ? 'font-semibold' : ''}>
-<td className={`px-2 py-1 text-center font-mono ${cur ? 'text-solar-gold' : 'text-slate-300'}`}>{period === 'week' ? fmt(r.period) : r.label}{cur ? ' ◀' : ''}</td>
-<td className="px-2 py-1 text-center font-mono text-cyan-300">{r.plannedEarned.toFixed(2)}</td>
-<td className="px-2 py-1 text-center font-mono text-slate-200">{r.plannedCumulative.toFixed(2)}%</td>
-<td className="px-2 py-1 text-center font-mono text-emerald-300">{r.actualEarned == null ? '—' : r.actualEarned.toFixed(2)}</td>
-<td className="px-2 py-1 text-center font-mono text-slate-200">{r.actualCumulative == null ? '—' : `${r.actualCumulative.toFixed(2)}%`}</td>
-<td className={`px-2 py-1 text-center font-mono ${r.actualCumulative == null ? 'text-slate-500' : r.actualCumulative - r.plannedCumulative < -0.005 ? 'text-rose-300' : 'text-emerald-300'}`}>{r.actualCumulative == null ? '—' : (r.actualCumulative - r.plannedCumulative).toFixed(2)}</td>
-</tr>
-);
-})}
-</tbody>
-</table>
-</div>
-</Card>
-</div>
-
-{/* Section planned vs actual */}
-<div>
-<Card title="Section Planned vs Actual" subtitle="Percent complete by section">
-<HBars data={m.sections.map((s) => ({ name: s.key, Planned: s.planned, Actual: s.actual }))} keys={[{ key: 'Planned', name: 'Planned', color: C.cyan }, { key: 'Actual', name: 'Actual', color: C.amber }]} max={100} />
-</Card>
-</div>
-
-{/* Scoreboard */}
-<Card title="Department Scoreboard">
-<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-{m.depts.map((d) => (
-<div key={d.key} className="rounded-lg border border-dark-700 bg-dark-900 p-3">
-<div className="flex items-center justify-between">
-<span className="text-sm font-bold" style={{ color: DEPT_COLORS[d.key] ?? C.amber }}>{d.key}</span>
-<span className="text-[10px] text-slate-500">{d.total} acts</span>
-</div>
-<div className="mt-2 flex items-center gap-2">
-<Ring value={d.actual} color={DEPT_COLORS[d.key] ?? C.amber} size={40} />
-<div className="text-xs">
-<div className="font-semibold text-white">{d.actual}%</div>
-<div className="text-slate-500">plan {d.planned}%</div>
-</div>
-</div>
-<div className="mt-2 flex gap-1 text-[10px]">
-<Badge color={C.emerald}>{d.completed} done</Badge>
-{d.delayed > 0 && <Badge color={C.rose}>{d.delayed} late</Badge>}
-</div>
-</div>
-))}
-</div>
-</Card>
 </div>
 );
 }
