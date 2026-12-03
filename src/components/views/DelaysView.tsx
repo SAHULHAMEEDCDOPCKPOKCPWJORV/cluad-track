@@ -1,13 +1,15 @@
 'use client';
 import { Fragment, useMemo, useState } from 'react';
-import { CartesianGrid, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis, Cell, BarChart, Bar, LabelList } from 'recharts';
 import { AlertTriangle, PauseCircle, Crosshair, CalendarX2, ChevronDown, ChevronRight, GitBranch, PlayCircle } from 'lucide-react';
 import { useApp } from '../AppShell';
-import { Card, C, STATUS_COLORS, Badge, StatusBadge, Button, Modal, Field, Input, Segmented, tooltipStyle, Empty } from '../ui';
-import { VBars, Donut, Legendish } from '../charts';
+import { Card, C, STATUS_COLORS, Badge, StatusBadge, Button, Modal, Field, Input, Segmented, Empty } from '../ui';
 import { buildRisks, type RiskItem } from '@/lib/report';
 import { fmt } from '@/lib/calendar';
 import { api } from '@/lib/api';
+import { CriticalPanel } from '../DashboardExtras';
+import { criticalView } from '@/lib/critical';
+import { sectionColorMap } from '@/lib/sectionColors';
+import { PageHeader, ProjectInfoBar } from '../Brand';
 
 const SEV_COLORS: Record<string, string> = { Critical: C.rose, High: C.orange, Medium: C.amber, Low: C.cyan };
 
@@ -15,6 +17,9 @@ export default function DelaysView() {
   const { activities, model, project, applyUpdate, toast, user } = useApp();
   const m = model!;
   const risks = useMemo(() => buildRisks(activities, m.an), [activities, m]);
+  const secKeys = useMemo(() => m.sections.map((s) => s.key), [m]);
+  const secColors = useMemo(() => sectionColorMap(secKeys), [secKeys]);
+  const cv = useMemo(() => criticalView(activities, m.an, secKeys, m.cal), [activities, m, secKeys]);
   const [section, setSection] = useState('ALL');
   const [filter, setFilter] = useState<'all' | 'root' | 'hold' | 'critical'>('all');
   const [open, setOpen] = useState<string | null>(null);
@@ -28,19 +33,6 @@ export default function DelaysView() {
   const sectionNames = m.sections.map((s) => s.key);
   const shown = risks.filter((r) => (section === 'ALL' || r.section === section) && (filter === 'all' || (filter === 'root' && m.an.byId.get(r.activityId)!.rootCause) || (filter === 'hold' && r.status === 'On Hold') || (filter === 'critical' && r.critical)));
 
-  const perSection = m.sections.map((s) => {
-    const rs = risks.filter((r) => r.section === s.key);
-    return {
-      name: s.key.split(' ')[0],
-      full: s.key,
-      'Root cause': rs.filter((r) => m.an.byId.get(r.activityId)!.rootCause).length,
-      Inherited: rs.filter((r) => !m.an.byId.get(r.activityId)!.rootCause && r.status !== 'On Hold').length,
-      'On hold': rs.filter((r) => r.status === 'On Hold').length,
-    };
-  });
-  const impact = roots.filter((r) => r.finishImpact > 0).sort((a, b) => b.finishImpact - a.finishImpact).slice(0, 10).map((r) => ({ name: r.activityId, value: r.finishImpact, label: r.activityName }));
-  const scatter = risks.filter((r) => r.delayDays > 0).map((r) => ({ x: Math.max(0, r.totalFloat), y: r.delayDays, z: Math.max(1, r.downstreamDelayed), id: r.activityId, name: r.activityName, sev: r.severity }));
-  const sev = (['Critical', 'High', 'Medium', 'Low'] as const).map((s) => ({ name: s, value: risks.filter((r) => r.severity === s).length, color: SEV_COLORS[s] }));
 
   const doHold = async (activityId: string, on: boolean, remarks?: string) => {
     setBusy(true);
@@ -65,6 +57,8 @@ export default function DelaysView() {
 
   return (
     <div className="space-y-4">
+      <PageHeader title="Delays & Hold Impact" />
+      <ProjectInfoBar project={project!} days={m.cal.countWorking(project!.plannedStartDate, project!.plannedEndDate)} packages={activities.length} fmtDate={fmt} />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {stat('Delayed activities', m.kpis.delayed, <AlertTriangle className="h-5 w-5" />, C.rose, `max +${m.kpis.maxDelay} working days`)}
         {stat('Root causes', roots.length, <Crosshair className="h-5 w-5" />, C.orange, 'delay originates here')}
@@ -72,50 +66,8 @@ export default function DelaysView() {
         {stat('Project finish impact', m.kpis.projectDelay > 0 ? `+${m.kpis.projectDelay}d` : '0d', <CalendarX2 className="h-5 w-5" />, m.kpis.projectDelay > 0 ? C.rose : C.emerald, `forecast ${fmt(m.kpis.forecastFinish)}`)}
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-3">
-        <Card title="Delay Sources by Section" subtitle="Root-cause vs inherited (ripple) delays vs holds" className="xl:col-span-2">
-          <VBars data={perSection} xKey="name" stacked height={250} bars={[{ key: 'Root cause', name: 'Root cause', color: C.rose }, { key: 'Inherited', name: 'Inherited from predecessors', color: C.orange }, { key: 'On hold', name: 'On hold', color: C.amber }]} />
-        </Card>
-        <Card title="Risk Severity" subtitle={`${risks.length} open delay / hold items`}>
-          <Donut data={sev} height={180} center={String(risks.length)} sub="items" />
-          <div className="mt-3"><Legendish items={sev} /></div>
-        </Card>
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Card title="Project Finish Impact by Root Cause" subtitle="Working days each root-cause delay pushes the final completion">
-          {impact.length ? (
-            <ResponsiveContainer width="100%" height={Math.max(180, impact.length * 30 + 30)}>
-              <BarChart data={impact} layout="vertical" margin={{ left: 0, right: 40, top: 4, bottom: 4 }}>
-                <CartesianGrid stroke={C.grid} strokeDasharray="3 3" horizontal={false} />
-                <XAxis type="number" stroke={C.axis} fontSize={11} tickFormatter={(v) => `${v}d`} />
-                <YAxis type="category" dataKey="name" stroke={C.axis} fontSize={11} width={64} />
-                <Tooltip {...tooltipStyle} formatter={(v, _n, p) => [`+${v} working days`, (p.payload as { label: string }).label]} cursor={{ fill: '#ffffff08' }} />
-                <Bar dataKey="value" fill={C.rose} radius={[0, 4, 4, 0]} barSize={14} isAnimationActive={false}>
-                  <LabelList dataKey="value" position="right" fill="#fda4af" fontSize={11} formatter={(v) => `+${v}d`} />
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          ) : <p className="py-10 text-center text-sm text-slate-400">No root-cause delay currently moves the project finish date.</p>}
-        </Card>
-        <Card title="Delay vs Float Exposure" subtitle="Bubble size = delayed downstream activities. Top-left = critical exposure">
-          <ResponsiveContainer width="100%" height={260}>
-            <ScatterChart margin={{ top: 8, right: 16, bottom: 8, left: -8 }}>
-              <CartesianGrid stroke={C.grid} strokeDasharray="3 3" />
-              <XAxis type="number" dataKey="x" name="Total float" stroke={C.axis} fontSize={11} tickFormatter={(v) => `${v}d`} label={{ value: 'Total float (wd)', position: 'insideBottom', offset: -4, fill: C.axis, fontSize: 11 }} />
-              <YAxis type="number" dataKey="y" name="Delay" stroke={C.axis} fontSize={11} tickFormatter={(v) => `${v}d`} />
-              <ZAxis type="number" dataKey="z" range={[40, 400]} />
-              <Tooltip {...tooltipStyle} cursor={{ strokeDasharray: '3 3' }} content={({ payload }) => {
-                const p = payload?.[0]?.payload as (typeof scatter)[number] | undefined;
-                return p ? <div className="rounded-lg border border-dark-600 bg-dark-850 p-2 text-xs"><b className="text-solar-gold">{p.id}</b> {p.name}<br />Delay +{p.y}d · Float {p.x}d · {p.z} downstream</div> : null;
-              }} />
-              <Scatter data={scatter} isAnimationActive={false}>
-                {scatter.map((s, i) => <Cell key={i} fill={SEV_COLORS[s.sev]} fillOpacity={0.75} />)}
-              </Scatter>
-            </ScatterChart>
-          </ResponsiveContainer>
-        </Card>
-      </div>
+      {/* Critical activities (same view as the dashboard and PDF pages 5-6) */}
+      <CriticalPanel cv={cv} colors={secColors} />
 
       <Card bodyClass="p-0" title="Section-wise Delays & Hold Register" subtitle="Expand a row to see its downstream successor ripple"
         right={<Segmented value={filter} onChange={setFilter} options={[{ value: 'all', label: 'All' }, { value: 'root', label: 'Root causes' }, { value: 'critical', label: 'Critical' }, { value: 'hold', label: 'Holds' }]} />}>
