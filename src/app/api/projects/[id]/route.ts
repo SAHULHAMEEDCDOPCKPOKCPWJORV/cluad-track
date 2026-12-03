@@ -1,5 +1,5 @@
 import { audit, body, handler, ok, requireUser } from '@/server/auth';
-import { refitProject, sanitizeProjectInput } from '@/server/projectService';
+import { refitProject, sanitizeProjectInput, assertCodeFree } from '@/server/projectService';
 import { assertProjectAccess, checkPassword, forgetPassword, lockState } from '@/server/projectLock';
 import { getStore, HttpError } from '@/server/store';
 import { clientIp, enforce, LIMITS } from '@/server/rateLimit';
@@ -25,6 +25,7 @@ export const PATCH = handler(async (req: Request, ctx: Ctx) => {
   if (!prev) throw new HttpError(404, 'Project not found');
   const input = await body<Record<string, unknown>>(req);
   const next = sanitizeProjectInput(input, prev);
+  await assertCodeFree(next);
   const changed = (Object.keys(next) as (keyof typeof next)[]).filter((k) => k !== 'updatedAt' && String(next[k] ?? '') !== String(prev[k] ?? ''));
   if (changed.length) {
     await store.saveProject(next);

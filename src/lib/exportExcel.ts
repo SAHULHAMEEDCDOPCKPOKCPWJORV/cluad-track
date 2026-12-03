@@ -140,7 +140,7 @@ export async function exportExcel(x: ExportCtx) {
   wb.created = new Date();
   const k = x.kpis;
   const p = x.project;
-  const stamp = `${p.name} · ${p.capacityMw} MW ${p.projectType} · Data date ${fmt(x.today)} · Exported by ${x.user}`;
+  const stamp = `${p.name}${p.projectCode ? ` · Project ID ${p.projectCode}` : ''} · ${p.capacityMw} MW ${p.projectType} · Data date ${fmt(x.today)} · Exported by ${x.user}`;
   const colors = sectionColorMap(x.sections.map((s) => s.key));
   const colorOf = (s: string) => colors.get(s) ?? '#64748b';
   const healthHex = x.report.health === 'On Track' ? '#10b981' : x.report.health === 'At Risk' ? '#10b981' : '#f43f5e';
@@ -454,7 +454,7 @@ export async function exportExcel(x: ExportCtx) {
     title(ws, 'Executive Overview & Earned Value', stamp, 8, '#8b5cf6');
     let r = 4;
     r = table(ws, r, [{ h: 'Project field', w: 30 }, { h: 'Value', w: 44, align: 'left' }], [
-      ['Project', p.name], ['Capacity', `${p.capacityMw} MW`], ['Type', p.projectType], ['Location', [p.village, p.district, p.state].filter(Boolean).join(', ')],
+      ['Project', p.name], ['Project ID', p.projectCode || '—'], ['Capacity', `${p.capacityMw} MW`], ['Type', p.projectType], ['Location', [p.village, p.district, p.state].filter(Boolean).join(', ')],
       ['Planned start', fmt(p.plannedStartDate)], ['Planned finish', fmt(k.plannedFinish)], ['Forecast finish', fmt(k.forecastFinish)], ['Project health', x.report.health],
     ], '#8b5cf6');
     const eacWd = k.spi > 0 ? Math.round(x.cal.countWorking(p.plannedStartDate, k.plannedFinish) / k.spi) : null;

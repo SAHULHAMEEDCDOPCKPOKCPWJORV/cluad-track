@@ -15,6 +15,13 @@ export async function calendar() {
 
 const str = (v: unknown, max = 300) => (v == null ? '' : String(v).slice(0, max).trim());
 
+/** A Project ID may be used by one project only. */
+export async function assertCodeFree(p: Project) {
+  if (!p.projectCode) return;
+  const other = (await getStore().listProjects()).find((x) => x.id !== p.id && (x.projectCode ?? '').toUpperCase() === p.projectCode);
+  if (other) throw new HttpError(409, `Project ID ${p.projectCode} is already used by "${other.name}"`);
+}
+
 export function sanitizeProjectInput(b: Record<string, unknown>, prev?: Project): Project {
   const name = str(b.name ?? prev?.name, 200);
   if (!name) throw new HttpError(400, 'Project name is required');
@@ -29,6 +36,7 @@ export function sanitizeProjectInput(b: Record<string, unknown>, prev?: Project)
   return {
     id: prev?.id ?? `PRJ-${randomBytes(4).toString('hex').toUpperCase()}`,
     name,
+    projectCode: str(b.projectCode ?? prev?.projectCode, 30).toUpperCase().replace(/\s+/g, ''),
     capacityMw: cap,
     projectType: str(b.projectType ?? prev?.projectType ?? 'Solar EPC', 40) || 'Solar EPC',
     state: str(b.state ?? prev?.state, 80),
@@ -95,6 +103,7 @@ export async function refitProject(u: SessionUser, projectId: string, input: Rec
 export async function createProject(u: SessionUser, input: Record<string, unknown>) {
   const store = getStore();
   const p = sanitizeProjectInput(input);
+  await assertCodeFree(p);
   const cal = await calendar();
   const includePo = input.includePo === true || input.includePo === 'true';
   let acts = generateFromMaster(p.id, p.plannedStartDate, cal, u.email, includePo);

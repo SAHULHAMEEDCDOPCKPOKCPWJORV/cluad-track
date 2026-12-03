@@ -130,7 +130,10 @@ export default function ProjectsView({ notice }: { notice?: string } = {}) {
                     <img src="/solar-farm.jpg" alt="" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" />
                     <div className="absolute inset-0" style={{ background: `linear-gradient(180deg, rgba(2,12,20,0.15), rgba(2,12,20,0.85)), linear-gradient(90deg, ${statusColor}55, transparent 60%)` }} />
                     <div className="absolute inset-x-4 top-3 flex items-center justify-between">
-                      <span className="rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold" style={{ background: 'rgba(2,12,20,0.7)', color: '#f1f5f9' }}>{p.projectType}</span>
+                      <span className="flex items-center gap-1.5">
+                        <span className="rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold" style={{ background: 'rgba(2,12,20,0.7)', color: '#f1f5f9' }}>{p.projectType}</span>
+                        {p.projectCode && <span className="rounded-md px-2.5 py-1 font-mono text-[11px] font-bold tracking-wide" style={{ background: 'rgba(16,185,129,0.85)', color: '#fff' }} title="Project ID">ID {p.projectCode}</span>}
+                      </span>
                       <span className="rounded-full px-2.5 py-1 text-xs font-bold" style={{ background: 'rgba(2,12,20,0.7)', color: statusColor, border: `1px solid ${statusColor}88` }}>● {p.status}</span>
                     </div>
                     <div className="absolute inset-x-4 bottom-3 flex items-end gap-3">
@@ -457,6 +460,7 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
   const { cal, holidays, projects, reloadProjects, openProject, toast, reloadProject, user, activities } = useApp();
   const [f, setF] = useState({
     name: project?.name ?? '',
+    projectCode: project?.projectCode ?? '',
     capacityMw: project?.capacityMw ?? 50,
     projectType: project?.projectType ?? 'Solar EPC',
     status: project?.status ?? 'In Progress',
@@ -533,6 +537,7 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
   const save = async () => {
     setBusy(true);
     try {
+      if (!f.projectCode.trim()) throw new Error('Enter the Project ID (e.g. S001PR0210)');
       if (durTooShort) throw new Error('Planned duration must be at least 5 working days');
       if (actualBad) throw new Error('Actual end date is before the actual start date');
       const payload: Record<string, unknown> = { ...f, actualStartDate: f.actualStartDate || null, actualEndDate: f.actualEndDate || null };
@@ -568,9 +573,10 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
     <fieldset disabled={readOnly} className="space-y-5">
       <div className="grid gap-4 md:grid-cols-3">
         <label className="md:col-span-2"><Lbl n={1}>Project Name *</Lbl><Input className="w-full" value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="e.g. Kamuthi 50 MW Solar Park" /></label>
+        <label><Lbl>Project ID *</Lbl><Input className="w-full font-mono uppercase" value={f.projectCode} maxLength={30} onChange={(e) => set('projectCode', e.target.value.toUpperCase().replace(/\s+/g, ''))} placeholder="e.g. S001PR0210" /></label>
         <label><Lbl n={2}>Capacity (MW/MWp) *</Lbl><Input className="w-full" type="number" min={0} step="0.1" value={f.capacityMw} onChange={(e) => set('capacityMw', Number(e.target.value))} /></label>
-        <label className="md:col-span-2 lg:col-span-1"><Lbl n={3}>Project Type *</Lbl><Select value={f.projectType} onChange={(e) => set('projectType', e.target.value)}>{PROJECT_TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t] ?? t}</option>)}</Select></label>
-        <label className="lg:col-span-2"><Lbl n={12}>Project Status *</Lbl><Select value={f.status} onChange={(e) => set('status', e.target.value)}>{PROJECT_STATUSES.map((s) => <option key={s}>{s}</option>)}</Select></label>
+        <label><Lbl n={3}>Project Type *</Lbl><Select value={f.projectType} onChange={(e) => set('projectType', e.target.value)}>{PROJECT_TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t] ?? t}</option>)}</Select></label>
+        <label><Lbl n={12}>Project Status *</Lbl><Select value={f.status} onChange={(e) => set('status', e.target.value)}>{PROJECT_STATUSES.map((s) => <option key={s}>{s}</option>)}</Select></label>
       </div>
 
       <div className="rounded-xl border border-dark-700 bg-dark-950/50 p-4">

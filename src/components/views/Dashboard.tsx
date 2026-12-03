@@ -13,7 +13,7 @@ import { SCurvePanel } from '../SCurvePanel';
 import { CriticalPanel, LastTwoWeeks, SectionColumns, type ColumnRow } from '../DashboardExtras';
 import { weekWork } from '@/lib/weekWork';
 import { criticalView } from '@/lib/critical';
-import { PageHeader } from '../Brand';
+import { PageHeader, ProjectInfoBar } from '../Brand';
 import { sectionColorMap, trimCurve } from '@/lib/sectionColors';
 import { buildTimePhasedSCurve, type SCurveOptions } from '@/lib/scurve';
 
@@ -82,7 +82,8 @@ const tileRows = [PROGRESS_TILES.map(byLabel)];
 
 return (
 <div className="space-y-5">
-<PageHeader title="Project Dashboard" badge={`${project!.capacityMw} MW • ${k.total} Work Packages`} subtitle={[project!.name, [project!.village, project!.district, project!.state].filter(Boolean).join(', '), `${fmt(project!.plannedStartDate)} to ${fmt(project!.plannedEndDate)}`].filter(Boolean).join(' • ')} />
+<PageHeader title="Project Dashboard" />
+<ProjectInfoBar project={project!} days={m.cal.countWorking(project!.plannedStartDate, project!.plannedEndDate)} packages={k.total} fmtDate={fmt} />
 {/* Health hero: compact row of three cards (health full width on phones, gauges side by side) */}
 <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
 <div className="relative overflow-hidden rounded-xl border border-dark-700 bg-gradient-to-br from-dark-800 via-dark-850 to-dark-900 p-4 col-span-2 md:col-span-1">

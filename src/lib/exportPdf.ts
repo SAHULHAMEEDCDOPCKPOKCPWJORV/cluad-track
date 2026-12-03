@@ -84,7 +84,7 @@ export async function exportPdf(x: ExportCtx) {
     if (logo) doc.addImage(logo, 'PNG', M + 2.5, 4.6, 27.6, 8, 'logo', 'FAST');
     else text('SWELECT', M + 16.5, 10.5, { size: 11, bold: true, align: 'center', color: [11, 18, 32] });
     text(p.name, W - M, 8.2, { size: 10, bold: true, color: [255, 255, 255], align: 'right' });
-    text(`Project Progress Report  |  ${fmt(today)}`, W - M, 13, { size: 8, color: [148, 163, 184], align: 'right' });
+    text(`${p.projectCode ? `Project ID: ${p.projectCode}  |  ` : ''}Project Progress Report  |  ${fmt(today)}`, W - M, 13, { size: 8, color: [148, 163, 184], align: 'right' });
     // page title
     doc.setFillColor(...rgb(GREEN));
     doc.roundedRect(M, 22.5, 9, 7, 1.5, 1.5, 'F');
@@ -111,7 +111,7 @@ export async function exportPdf(x: ExportCtx) {
   const healthHex = r.health === 'On Track' ? GREEN : r.health === 'At Risk' ? AMBER : ROSE;
 
   // ── Page 1: dashboard + overall S-curve ───────────────────────────────
-  page(1, 'Project Dashboard', `${p.capacityMw} MW ${p.projectType}  |  ${[p.village, p.district, p.state].filter(Boolean).join(', ') || 'Location not set'}  |  Planned ${fmt(p.plannedStartDate)} to ${fmt(sc.baselineTarget)}`);
+  page(1, 'Project Dashboard', `${p.projectCode ? `Project ID ${p.projectCode}  |  ` : ''}${p.capacityMw} MW ${p.projectType}  |  ${[p.village, p.district, p.state].filter(Boolean).join(', ') || 'Location not set'}  |  Planned ${fmt(p.plannedStartDate)} to ${fmt(sc.baselineTarget)}`);
   doc.setFillColor(...rgb(healthHex));
   doc.roundedRect(W - M - 44, 22, 44, 10, 2.5, 2.5, 'F');
   text(`HEALTH: ${r.health.toUpperCase()}`, W - M - 22, 28.4, { size: 9.5, bold: true, color: [255, 255, 255], align: 'center' });

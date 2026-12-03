@@ -5,7 +5,7 @@ import { Upload, Download, Save, Lock, Plus, Search, PauseCircle, Trash2, Chevro
 import { useApp } from '../AppShell';
 import { Card, Button, C, DEPT_COLORS, SERIES, Select, Input, Modal, Field, StatusBadge } from '../ui';
 import { VBars } from '../charts';
-import { PageHeader } from '../Brand';
+import { PageHeader, ProjectInfoBar } from '../Brand';
 import { api } from '@/lib/api';
 import type { Activity } from '@/lib/types';
 import { ACTUAL_FIELDS, isActualsOnly } from '@/lib/types';
@@ -203,8 +203,8 @@ export default function ScheduleSheet() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Master Schedule" right={<Button onClick={() => setView('dashboard')}><LayoutGrid className="h-4 w-4" />Go to Dashboard</Button>} badge={`${project!.capacityMw} MW • ${wd} Days (${activities.length} Work Packages)`}
-        subtitle={<span className="font-mono uppercase">Project: <b className="text-slate-200">{project!.name}</b> • Timeline: <b className="text-slate-200">{fmt(project!.plannedStartDate)}</b> to <b className="text-slate-200">{fmt(project!.plannedEndDate)}</b> ({wd} days • {activities.length} work packages)</span>} />
+      <PageHeader title="Master Schedule" right={<Button onClick={() => setView('dashboard')}><LayoutGrid className="h-4 w-4" />Go to Dashboard</Button>} />
+      <ProjectInfoBar project={project!} days={wd} packages={activities.length} fmtDate={fmt} />
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-60"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter activities..." className="w-full pl-9" /></div>

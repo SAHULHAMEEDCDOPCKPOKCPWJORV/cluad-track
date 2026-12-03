@@ -146,7 +146,11 @@ check('readiness check (database reachable) -> 200', ready.status === 200);
 
 // ── The three accounts: admin@ (view-only) opens locked projects directly; plan@ / user@ need the password ──
 {
-  const L = (await admin.call('POST', '/api/projects', { name: `Locked ${RUN}`, capacityMw: 1, plannedStartDate: '2026-12-01', projectPassword: 'lock-pw' })).data.project?.id;
+  const code = `T${RUN}`.toUpperCase().slice(0, 12);
+  const created = await admin.call('POST', '/api/projects', { name: `Locked ${RUN}`, projectCode: code.toLowerCase(), capacityMw: 1, plannedStartDate: '2026-12-01', projectPassword: 'lock-pw' });
+  const L = created.data.project?.id;
+  check('Project ID is saved (upper case)', created.data.project?.projectCode === code);
+  check('a Project ID cannot be used twice (409)', (await admin.call('POST', '/api/projects', { name: `Dup ${RUN}`, projectCode: code, capacityMw: 1, plannedStartDate: '2026-12-01', projectPassword: 'x' })).status === 409);
   const mg = new Client();
   check('admin@swelectes.com signs in', (await mg.login('admin@swelectes.com')).status === 200);
   const g = await mg.call('GET', `/api/projects/${L}`);

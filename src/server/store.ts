@@ -64,7 +64,7 @@ export class HttpError extends Error {
 
 // ───────────── row mappers ─────────────
 const projectToRow = (p: Project) => ({
-  id: p.id, name: p.name, capacity_mw: p.capacityMw, project_type: p.projectType, state: p.state, district: p.district,
+  id: p.id, name: p.name, project_code: p.projectCode ?? '', capacity_mw: p.capacityMw, project_type: p.projectType, state: p.state, district: p.district,
   village: p.village, planned_start_date: p.plannedStartDate, planned_end_date: p.plannedEndDate,
   actual_start_date: p.actualStartDate, actual_end_date: p.actualEndDate, description: p.description, status: p.status,
   updated_at: new Date().toISOString(),
@@ -72,7 +72,7 @@ const projectToRow = (p: Project) => ({
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
 const rowToProject = (r: Row): Project => ({
-  id: r.id, name: r.name, capacityMw: Number(r.capacity_mw ?? 0), projectType: r.project_type ?? 'Solar EPC', state: r.state ?? '',
+  id: r.id, name: r.name, projectCode: r.project_code ?? '', capacityMw: Number(r.capacity_mw ?? 0), projectType: r.project_type ?? 'Solar EPC', state: r.state ?? '',
   district: r.district ?? '', village: r.village ?? '', plannedStartDate: r.planned_start_date, plannedEndDate: r.planned_end_date,
   actualStartDate: r.actual_start_date, actualEndDate: r.actual_end_date, description: r.description ?? '', status: r.status ?? 'In Progress',
   createdAt: r.created_at, updatedAt: r.updated_at,

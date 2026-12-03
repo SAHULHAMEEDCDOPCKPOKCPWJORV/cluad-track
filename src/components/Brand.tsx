@@ -36,3 +36,33 @@ export function PageHeader({ title, badge, subtitle, right }: { title: string; b
     </div>
   );
 }
+
+/** Project identity strip shown under page titles: name, Project ID, capacity, timeline, duration and work packages. */
+export function ProjectInfoBar({ project, days, packages, fmtDate }: { project: { name: string; projectCode?: string; capacityMw: number; plannedStartDate: string; plannedEndDate: string; village?: string; district?: string; state?: string }; days: number; packages: number; fmtDate: (d: string) => string }) {
+  const loc = [project.village, project.district, project.state].filter(Boolean).join(', ');
+  const cells: { l: string; v: ReactNode; c?: string }[] = [
+    { l: 'Capacity', v: `${project.capacityMw} MW`, c: 'text-solar-gold' },
+    { l: 'Timeline', v: <>{fmtDate(project.plannedStartDate)} <span className="text-slate-500">→</span> {fmtDate(project.plannedEndDate)}</>, c: 'text-slate-100' },
+    { l: 'Duration', v: `${days} Days`, c: 'text-cyan-300' },
+    { l: 'Work Packages', v: String(packages), c: 'text-violet-300' },
+  ];
+  return (
+    <div className="grid overflow-hidden rounded-2xl border border-dark-700 bg-dark-850 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1fr)_auto_auto_auto_auto_auto]">
+      <div className="min-w-0 border-b border-dark-700 px-4 py-3 sm:col-span-2 xl:col-span-1 xl:border-b-0 xl:border-r">
+        <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Project</div>
+        <div className="line-clamp-2 text-base font-bold leading-snug text-white" title={project.name}>{project.name}</div>
+        {loc && <div className="truncate text-xs text-slate-400">{loc}</div>}
+      </div>
+      <div className="border-b border-dark-700 px-4 py-3 sm:border-r xl:border-b-0 xl:px-5">
+        <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Project ID</div>
+        <div className="mt-1 inline-flex rounded-lg border border-brand-emerald/40 bg-brand-emerald/10 px-2.5 py-1 font-mono text-sm font-bold tracking-wide text-emerald-300">{project.projectCode || '—'}</div>
+      </div>
+      {cells.map((c, i) => (
+        <div key={c.l} className={`border-b border-dark-700 px-4 py-3 xl:border-b-0 xl:px-5 ${i < cells.length - 1 ? 'xl:border-r' : ''} ${i % 2 === 0 ? 'sm:border-r' : ''}`}>
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{c.l}</div>
+          <div className={`mt-1 whitespace-nowrap font-mono text-sm font-bold ${c.c ?? 'text-white'}`}>{c.v}</div>
+        </div>
+      ))}
+    </div>
+  );
+}

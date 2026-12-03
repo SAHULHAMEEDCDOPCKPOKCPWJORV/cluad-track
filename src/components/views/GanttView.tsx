@@ -4,7 +4,7 @@ import clsx from 'clsx';
 import { ChevronDown, ChevronRight, Search, Route, Columns2, Table2, MoveHorizontal, Plus, Columns3 } from 'lucide-react';
 import { useApp } from '../AppShell';
 import { Card, C, STATUS_COLORS, SERIES, Select, Input, StatusBadge } from '../ui';
-import { PageHeader } from '../Brand';
+import { PageHeader, ProjectInfoBar } from '../Brand';
 import { AddActivityModal } from './ScheduleSheet';
 import { GanttInsights } from '../GanttInsights';
 import { SCurvePanel } from '../SCurvePanel';
@@ -125,8 +125,8 @@ export default function GanttView() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Interactive Multi-Color Gantt Chart & Schedule" badge={`${project!.capacityMw} MW • ${wd} Days (${activities.length} Work Packages)`}
-        subtitle={<span className="font-mono uppercase">Project: <b className="text-solar-gold">{project!.name}</b> • Timeline: <b className="text-slate-200">{fmt(project!.plannedStartDate)}</b> to <b className="text-slate-200">{fmt(project!.plannedEndDate)}</b> ({wd} days • {activities.length} work packages)</span>} />
+      <PageHeader title="Interactive Multi-Color Gantt Chart & Schedule" />
+      <ProjectInfoBar project={project!} days={wd} packages={activities.length} fmtDate={fmt} />
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex rounded-lg border border-dark-600 bg-dark-900 p-1">{seg('split', 'Split View', <Columns2 className="h-4 w-4" />)}{seg('table', 'Full Table', <Table2 className="h-4 w-4" />)}{seg('timeline', 'Full Timeline', <MoveHorizontal className="h-4 w-4" />)}</div>

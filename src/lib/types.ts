@@ -24,6 +24,8 @@ export const PROJECT_STATUSES = ['Planning', 'In Progress', 'On Hold', 'Complete
 export interface Project {
   id: string;
   name: string;
+  /** Company project ID, e.g. S001PR0210 (shown on screens, PDF and Excel). */
+  projectCode?: string;
   capacityMw: number;
   projectType: string;
   state: string;
