@@ -6,11 +6,10 @@ import clsx from 'clsx';
 import type { SPoint } from '@/lib/schedule';
 import { fmt, toDate } from '@/lib/calendar';
 import { tooltipStyle } from './ui';
-import { endLinesAtFinish } from '@/lib/sectionColors';
+import { chartPoints } from '@/lib/scurveView';
 import { useReducedMotion } from './motion';
 
 const BLUE = '#3b82f6', GREEN = '#10b981', ORANGE = '#10b981';
-type Pt = Omit<SPoint, 'planned'> & { planned: number | null; end?: boolean };
 
 /** Overall S-curve with weekly / monthly checkpoints and summary tiles. */
 export function SCurvePanel({ curve, today, baseline, forecast, actualPct, height = 320, title = 'Overall Project S-Curve Progression', accent, badge, mode: forcedMode, compact, plannedPct }: {
@@ -23,30 +22,7 @@ export function SCurvePanel({ curve, today, baseline, forecast, actualPct, heigh
   const anim = !useReducedMotion();
   const [ownMode, setMode] = useState<'week' | 'month'>('week'); // weekly first; Monthly is one click away
   const mode = forcedMode ?? ownMode;
-  const data = useMemo(() => {
-    // Every S-curve starts from 0% at the start of the work (the day before the first planned activity).
-    const withOrigin = <T extends Pt>(pts: T[]): T[] => {
-      if (!pts.length || (pts[0].planned ?? 0) <= 0) return pts;
-      return [{ ...pts[0], date: '', label: 'Start', planned: 0, actual: pts[0].actual != null ? 0 : null, forecast: null }, ...pts];
-    };
-    return withOrigin(build());
-    function build() {
-    // Each line stops on its own finish date (planned at the baseline finish, forecast at the forecast finish).
-    // The planned line never runs past the project's planned end date.
-    const pts = endLinesAtFinish(curve).map((p) => (baseline && p.date > baseline ? { ...p, planned: null } : p));
-    if (mode === 'week')
-      // Sundays, the reporting date, and the exact dates where a line finishes.
-      return pts.filter((p) => toDate(p.date).getUTCDay() === 0 || p.date === today || p.date === baseline || p.end).map((p) => ({ ...p, label: toDate(p.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit', timeZone: 'UTC' }) }));
-    // Month ends, plus the reporting date (where the forecast starts from today's actual) and the exact dates
-    // where a line finishes (planned at the planned end date, forecast at the forecast finish).
-    const isMonthEnd = (d: string) => toDate(d).getUTCDate() === new Date(Date.UTC(toDate(d).getUTCFullYear(), toDate(d).getUTCMonth() + 1, 0)).getUTCDate();
-    return pts
-      .filter((p) => isMonthEnd(p.date) || p.date === today || p.date === baseline || p.end)
-      .map((p) => ({ ...p, label: isMonthEnd(p.date) && !p.end && p.date !== today && p.date !== baseline
-        ? toDate(p.date).toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' })
-        : toDate(p.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit', timeZone: 'UTC' }) }));
-    }
-  }, [curve, mode, today, baseline]);
+  const data = useMemo(() => chartPoints(curve, { mode, today, baseline }), [curve, mode, today, baseline]);
   const plannedNow = plannedPct ?? [...curve].reverse().find((p) => p.date <= today)?.planned ?? 0;
   const todayLabel = data.find((p) => p.date && p.date >= today)?.label;
   const late = forecast > baseline;

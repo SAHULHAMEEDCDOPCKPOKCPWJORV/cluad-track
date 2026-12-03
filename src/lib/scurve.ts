@@ -17,6 +17,8 @@ export interface SCurveOptions {
   today: string;
   /** Optional engine re-planned dates for unfinished activities (used when the sheet has no forecast finish). */
   hint?: (a: Activity) => ForecastHint | undefined;
+  /** Extra dates to include as checkpoints (e.g. one and two weeks before the reporting date). */
+  extraDates?: string[];
 }
 
 export interface SCurveResult {
@@ -179,6 +181,7 @@ export function buildTimePhasedSCurve(acts: Activity[], opt: SCurveOptions): SCu
   set.add(today);
   set.add(baselineTarget);
   set.add(forecastDate);
+  for (const d of opt.extraDates ?? []) set.add(d);
   // No checkpoints after the last finish: the chart ends where the work ends.
   const sorted = [...set].filter((d) => d >= start && d <= last).sort();
 
