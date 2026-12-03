@@ -190,73 +190,74 @@ export async function exportPdf(x: ExportCtx) {
     text(`${l} ${n}`, lx + 3.5, ly, { size: 7.2, color: [51, 65, 85] });
   });
 
-  // ── Page 2: section-wise planned vs actual (one chart for all sections) ──
+  // ── Page 2: section-wise planned vs actual: column chart, each section on its own light colour ──
   const grid = (n: number) => { const cols = n <= 4 ? 2 : n <= 9 ? 3 : 4; return { cols, rows: Math.max(1, Math.ceil(n / cols)) }; };
   page(2, 'Section-wise Progress', 'Planned vs actual % to date for every section');
   {
     const X0 = M, Y0 = 38, CW = W - 2 * M, CH = H - 10 - Y0 - 1;
     card(X0, Y0, CW, CH, GREEN);
-    // columns
-    // right-hand columns are placed from the card edge inwards, so they always fit
-    const fcC = X0 + CW - 19, doneC = fcC - 27, varC = doneC - 25;
-    const nameX = X0 + 5, barX = X0 + 84, barW = varC - 17 - barX;
-    const headY = Y0 + 9;
-    text('SECTION', nameX, headY, { size: 7.5, bold: true, color: MUTED });
-    text('PLANNED vs ACTUAL PROGRESS', barX, headY, { size: 7.5, bold: true, color: MUTED });
-    text('VARIANCE', varC, headY, { size: 7.5, bold: true, color: MUTED, align: 'center' });
-    text('DONE', doneC, headY, { size: 7.5, bold: true, color: MUTED, align: 'center' });
-    text('FORECAST FINISH', fcC, headY, { size: 7.5, bold: true, color: MUTED, align: 'center' });
-    // legend (top right of the bar column)
-    const lgY = headY - 0.2;
-    doc.setFillColor(...mix(BLUE, 0.35)); doc.roundedRect(barX + barW - 52, lgY - 2.6, 6, 3, 1, 1, 'F');
-    text('Planned %', barX + barW - 44.5, lgY, { size: 7.5, color: [51, 65, 85] });
-    doc.setFillColor(...rgb(GREEN)); doc.roundedRect(barX + barW - 25, lgY - 2.6, 6, 3, 1, 1, 'F');
-    text('Actual %', barX + barW - 17.5, lgY, { size: 7.5, color: [51, 65, 85] });
-    doc.setDrawColor(...LINE); doc.setLineWidth(0.3); doc.line(X0 + 3, headY + 3, X0 + CW - 3, headY + 3);
+    const PLAN = '#2f80ed', ACT = '#fbbf24';
+    // legend
+    text('Planned vs Actual Progress by Section', X0 + 5, Y0 + 8.5, { size: 11, bold: true });
+    doc.setFillColor(...rgb(PLAN)); doc.roundedRect(X0 + CW - 62, Y0 + 5.4, 5, 4, 0.8, 0.8, 'F');
+    text('Planned %', X0 + CW - 55.5, Y0 + 8.6, { size: 8.5, color: [51, 65, 85] });
+    doc.setFillColor(...rgb(ACT)); doc.roundedRect(X0 + CW - 33, Y0 + 5.4, 5, 4, 0.8, 0.8, 'F');
+    text('Actual %', X0 + CW - 26.5, Y0 + 8.6, { size: 8.5, color: [51, 65, 85] });
 
-    const rowsAll = [
+    const groups = [
       ...secs.map(({ s, i, r: cr, color }) => ({ no: String(i + 1), name: s.key, color, planned: cr.plannedToday, actual: cr.actualToday, done: `${s.completed}/${s.total}`, fc: cr.forecastDate, late: cr.forecastDate > cr.baselineTarget, overall: false })),
-      { no: '', name: 'OVERALL PROJECT', color: '#0f172a', planned: sc.plannedToday, actual: sc.actualToday, done: `${k.completed}/${k.total}`, fc: sc.forecastDate, late: sc.forecastDate > sc.baselineTarget, overall: true },
+      { no: '', name: 'OVERALL PROJECT', color: '#64748b', planned: sc.plannedToday, actual: sc.actualToday, done: `${k.completed}/${k.total}`, fc: sc.forecastDate, late: sc.forecastDate > sc.baselineTarget, overall: true },
     ];
-    const top = headY + 5, bottom = Y0 + CH - 12;
-    const rh = (bottom - top) / rowsAll.length;
-    const bh = Math.min(4.2, rh * 0.27);
-    // gridlines + scale
-    for (let t = 0; t <= 100; t += 25) {
-      const gx = barX + (barW * t) / 100;
-      doc.setDrawColor(...LINE); doc.setLineWidth(0.25); doc.setLineDashPattern([0.8, 0.8], 0);
-      doc.line(gx, top, gx, bottom); doc.setLineDashPattern([], 0);
-      text(`${t}%`, gx, bottom + 4.5, { size: 7, color: MUTED, align: 'center' });
-    }
-    rowsAll.forEach((r2, idx) => {
-      const ry0 = top + idx * rh, cy = ry0 + rh / 2;
-      if (r2.overall) { doc.setFillColor(...mix(GREEN, 0.9)); doc.rect(X0 + 1, ry0 + 0.6, CW - 2, rh - 1.2, 'F'); doc.setDrawColor(...mix(GREEN, 0.5)); doc.setLineWidth(0.4); doc.line(X0 + 3, ry0 + 0.6, X0 + CW - 3, ry0 + 0.6); }
-      else if (idx % 2 === 1) { doc.setFillColor(...SOFT); doc.rect(X0 + 1, ry0, CW - 2, rh, 'F'); }
-      // name
-      doc.setFillColor(...rgb(r2.color)); doc.roundedRect(nameX - 1.5, cy - rh * 0.32, 1.3, rh * 0.64, 0.6, 0.6, 'F');
-      let nx = nameX + 2;
-      if (r2.no) nx += chip(r2.no, nameX + 2, cy + 1.1, r2.color, { size: 7.5 }) + 2;
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(r2.overall ? 9 : 8.2);
-      const lines = (doc.splitTextToSize(clean(r2.name), barX - nx - 4) as string[]).slice(0, 2);
-      lines.forEach((ln, j) => text(ln, nx, cy + 1.2 + (j - (lines.length - 1) / 2) * 3.5, { size: r2.overall ? 9 : 8.2, bold: true, color: r2.overall ? rgb('#065f46') : INK }));
-      // bars
-      const bar = (v: number, y: number, fill: RGB, label: RGB) => {
-        doc.setFillColor(...mix('#94a3b8', 0.85)); doc.roundedRect(barX, y, barW, bh, bh / 2, bh / 2, 'F');
-        const w = (barW * Math.max(0, Math.min(100, v))) / 100;
-        if (w > 0) { doc.setFillColor(...fill); doc.roundedRect(barX, y, Math.max(bh, w), bh, bh / 2, bh / 2, 'F'); }
-        const inside = w > 22;
-        text(pct(v), inside ? barX + w - 1.8 : barX + Math.max(bh, w) + 1.8, y + bh - 1, { size: 7, bold: true, color: inside ? [255, 255, 255] : label, align: inside ? 'right' : 'left' });
-      };
-      bar(r2.planned, cy - bh - 0.6, mix(BLUE, 0.35), rgb('#1d4ed8'));
-      bar(r2.actual, cy + 0.6, rgb(r2.overall ? GREEN : r2.color), rgb('#047857'));
-      // variance pill
-      const v = r2.actual - r2.planned, bad = v < -0.005;
-      doc.setFillColor(...mix(bad ? ROSE : GREEN, 0.85)); doc.roundedRect(varC - 11, cy - 3, 22, 6, 3, 3, 'F');
-      text(`${v > 0 ? '+' : ''}${v.toFixed(2)}`, varC, cy + 1.1, { size: 8, bold: true, color: rgb(bad ? '#be123c' : '#047857'), align: 'center' });
-      text(r2.done, doneC, cy + 1.1, { size: 8.5, bold: true, align: 'center' });
-      text(fmt(r2.fc), fcC, cy + 1.1, { size: 8.5, bold: true, color: rgb(r2.late ? '#e11d48' : '#059669'), align: 'center' });
+    const px0 = X0 + 14, px1 = X0 + CW - 4, pTop = Y0 + 20, pBot = Y0 + 105;
+    const gw = (px1 - px0) / groups.length;
+    const Yv = (v: number) => pBot - ((pBot - pTop) * Math.max(0, Math.min(100, v))) / 100;
+    // light section bands (chart + label area)
+    groups.forEach((g, gi) => {
+      const gx = px0 + gi * gw;
+      doc.setFillColor(...mix(g.overall ? '#10b981' : g.color, g.overall ? 0.86 : 0.88));
+      doc.roundedRect(gx + 0.8, pTop - 6, gw - 1.6, CH - (pTop - 6 - Y0) - 3.8, 2, 2, 'F');
     });
-    text('Variance in percentage points (actual minus planned). Done = activities completed / total. Red forecast = later than the section\'s planned finish.', X0 + 5, Y0 + CH - 2.5, { size: 6.5, color: MUTED });
+    // y grid
+    for (let t = 0; t <= 100; t += 25) {
+      const gy = Yv(t);
+      doc.setDrawColor(...(t === 0 ? ([148, 163, 184] as RGB) : LINE)); doc.setLineWidth(t === 0 ? 0.4 : 0.25);
+      if (t) doc.setLineDashPattern([0.8, 0.8], 0);
+      doc.line(px0, gy, px1, gy); doc.setLineDashPattern([], 0);
+      text(`${t}%`, px0 - 2, gy + 1.2, { size: 7, color: MUTED, align: 'right' });
+    }
+    // columns
+    const bw = Math.min(9, gw * 0.3), gap = Math.min(2, gw * 0.06);
+    groups.forEach((g, gi) => {
+      const cx = px0 + gi * gw + gw / 2;
+      const col = (v: number, x: number, hex: string) => {
+        const y = Yv(v), h = pBot - y;
+        doc.setFillColor(...rgb(hex));
+        if (h > 0.2) doc.roundedRect(x, y, bw, h, 0.8, 0.8, 'F');
+        text(v.toFixed(v >= 99.995 ? 0 : 1), x + bw / 2, y - 1.6, { size: 7.6, bold: true, color: INK, align: 'center' });
+      };
+      col(g.planned, cx - gap / 2 - bw, PLAN);
+      col(g.actual, cx + gap / 2, ACT);
+      // labels under the chart
+      let ly = pBot + 5;
+      if (g.no) { const cw2 = doc.getTextWidth(g.no); void cw2; chip(g.no, cx - 2.6 - (g.no.length > 1 ? 1 : 0), ly + 1.2, g.color, { size: 7.5 }); ly += 5.5; } else ly += 1.5;
+      // shrink the type until the longest word fits, so words are never split
+      let nfs = 6.8;
+      doc.setFont('helvetica', 'bold');
+      for (; nfs > 4.8; nfs -= 0.2) { doc.setFontSize(nfs); if (Math.max(...clean(g.name).split(/\s+/).map((wd) => doc.getTextWidth(wd))) <= gw - 3) break; }
+      doc.setFontSize(nfs);
+      const lines = (doc.splitTextToSize(clean(g.name), gw - 3) as string[]).slice(0, 4);
+      lines.forEach((ln, j2) => text(ln, cx, ly + 2.2 + j2 * 2.9, { size: nfs, bold: true, color: g.overall ? rgb('#065f46') : INK, align: 'center' }));
+      ly = pBot + 25;
+      const v = g.actual - g.planned, bad = v < -0.005;
+      doc.setFillColor(...(bad ? mix(ROSE, 0.8) : mix(GREEN, 0.75))); doc.roundedRect(cx - 9.5, ly, 19, 5.2, 2.6, 2.6, 'F');
+      text(`${v > 0 ? '+' : ''}${v.toFixed(1)}`, cx, ly + 3.7, { size: 7.5, bold: true, color: rgb(bad ? '#be123c' : '#047857'), align: 'center' });
+      text('Done', cx, ly + 10, { size: 6.2, color: MUTED, align: 'center' });
+      text(g.done, cx, ly + 13.4, { size: 8, bold: true, align: 'center' });
+      text('Forecast', cx, ly + 18.4, { size: 6.2, color: MUTED, align: 'center' });
+      text(fmt(g.fc), cx, ly + 21.8, { size: 7.2, bold: true, color: rgb(g.late ? '#e11d48' : '#059669'), align: 'center' });
+    });
+    text('Variance', px0 - 2, pBot + 28.7, { size: 6.5, bold: true, color: MUTED, align: 'right' });
+    text('Values in %. Variance = actual minus planned (percentage points). Done = activities completed / total. Red forecast = later than the planned finish.', X0 + 5, Y0 + CH - 1.8, { size: 6.3, color: MUTED });
   }
 
   // ── Page 3: section-wise S-curves ─────────────────────────────────────
