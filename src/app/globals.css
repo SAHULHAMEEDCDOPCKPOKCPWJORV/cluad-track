@@ -201,3 +201,17 @@ html.light [style^='color: rgb(34, 197, 94)']:not(.login-hero *), html.light [st
 /* Project Storage background: the solar farm photo under a theme-coloured veil */
 .storage-bg { background-image: linear-gradient(rgba(3,10,16,0.72), rgba(3,10,16,0.92)), url(/solar-farm.jpg); }
 html.light .storage-bg { background-image: linear-gradient(rgba(244,247,251,0.82), rgba(244,247,251,0.95)), url(/solar-farm.jpg); }
+
+/* Row under the mouse pointer: a clear, solid highlight in every table (pinned cells stay solid too),
+   with a green line above and below and a green bar at the start of the row. Section heading rows keep their colour. */
+tbody tr:not(.sec-row):hover > td {
+  background-color: #0f3d33 !important;
+  box-shadow: inset 0 1px 0 #10b981, inset 0 -1px 0 #10b981;
+}
+tbody tr:not(.sec-row):hover > td:first-child { box-shadow: inset 4px 0 0 #10b981, inset 0 1px 0 #10b981, inset 0 -1px 0 #10b981; }
+html.light tbody tr:not(.sec-row):hover > td { background-color: #d1fae5 !important; }
+/* Gantt rows use cyan, so green (completed) bars stay visible on the highlighted row. */
+.row-hover:hover { background-color: rgba(56, 189, 248, 0.13) !important; box-shadow: inset 0 1px 0 #38bdf8, inset 0 -1px 0 #38bdf8; }
+.row-hover:hover > .gantt-cells { background-color: #0c3346 !important; box-shadow: inset 4px 0 0 #38bdf8; }
+html.light .row-hover:hover { background-color: rgba(56, 189, 248, 0.16) !important; }
+html.light .row-hover:hover > .gantt-cells { background-color: #e0f2fe !important; }

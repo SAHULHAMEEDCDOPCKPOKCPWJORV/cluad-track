@@ -266,7 +266,7 @@ export default function GanttView() {
                     const aTo = aFrom && aToRaw < aFrom ? aFrom : aToRaw;
                     const showLabels = true;
                     return (
-                      <div key={a.id} className="group flex border-b border-dark-800 hover:bg-dark-800/40" style={{ height: ROW }}>
+                      <div key={a.id} className="row-hover group flex border-b border-dark-800" style={{ height: ROW }}>
                         <div className="gantt-cells sticky left-0 z-[15] flex border-r border-dark-700 bg-[#0b111c] font-mono group-hover:bg-dark-750" style={{ width: LEFT_W }}>
                           {COLS.map((c) => <div key={c.k} className={clsx('flex items-center overflow-hidden whitespace-nowrap px-2', c.k !== 'name' && c.k !== 'wbs' && 'justify-center text-slate-300')} style={{ width: c.w }}>{cells[c.k]}</div>)}
                         </div>
