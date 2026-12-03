@@ -1,6 +1,7 @@
 'use client';
 // Dashboard sections that mirror PDF pages 2, 4 and 5: section-wise planned vs actual columns, the last two
 // weeks of work, and the critical activities. Theme colours only, so they read well in dark and light mode.
+import { useState } from 'react';
 import clsx from 'clsx';
 import { AlertTriangle, Flame, Route, Timer } from 'lucide-react';
 import { Card } from './ui';
@@ -8,7 +9,7 @@ import { fmt } from '@/lib/calendar';
 import type { WeekWork, WeekKind } from '@/lib/weekWork';
 import { SEVERITY_HEX, type CriticalView } from '@/lib/critical';
 
-const PLAN = '#2f80ed', ACT = '#fbbf24', GREEN = '#10b981';
+const PLAN = '#2f80ed', ACT = '#fbbf24', GREEN = '#10b981', PREV = '#818cf8';
 const ddmm = (d: string) => fmt(d).slice(0, 5);
 
 export interface ColumnRow { no: string; name: string; color: string; planned: number; actual: number; done: string; forecast: string; late: boolean; overall?: boolean }
@@ -65,10 +66,11 @@ const KIND_CLS: Record<WeekKind, string> = { Completed: 'bg-emerald-500/15 text-
 export function LastTwoWeeks({ ww, colors }: { ww: WeekWork; colors: Map<string, string> }) {
   const [A0, A1, A2] = ww.A, [P0, P1, P2] = ww.P;
   const cards = [
-    { t: 'Previous Week', r: `${ddmm(ww.prevFrom)} – ${ddmm(ww.prevTo)}`, a: A1 - A0, p: P1 - P0, from: A0, to: A1, c: '#94a3b8', n: (k: WeekKind) => ww.count('prev', k) },
+    { t: 'Previous Week', r: `${ddmm(ww.prevFrom)} – ${ddmm(ww.prevTo)}`, a: A1 - A0, p: P1 - P0, from: A0, to: A1, c: PREV, n: (k: WeekKind) => ww.count('prev', k) },
     { t: 'Last Week', r: `${ddmm(ww.lastFrom)} – ${ddmm(ww.today)}`, a: A2 - A1, p: P2 - P1, from: A1, to: A2, c: GREEN, n: (k: WeekKind) => ww.count('last', k) },
     { t: 'Two Weeks Total', r: `${ddmm(ww.prevFrom)} – ${ddmm(ww.today)}`, a: A2 - A0, p: P2 - P0, from: A0, to: A2, c: '#3b82f6', n: (k: WeekKind) => ww.count('prev', k) + ww.count('last', k) },
   ];
+  const [show, setShow] = useState({ prev: true, last: true });
   const maxGain = Math.max(5, ...ww.sections.flatMap((s) => [s.prev, s.last]));
   const top = Math.ceil(maxGain / 5) * 5;
   return (
@@ -95,16 +97,23 @@ export function LastTwoWeeks({ ww, colors }: { ww: WeekWork; colors: Map<string,
       </div>
       <div className="grid gap-4 xl:grid-cols-5">
         <Card className="xl:col-span-3" title="Progress Gained by Section" subtitle="Percentage points of each section earned in the week"
-          right={<div className="flex items-center gap-3 text-xs text-slate-300"><span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded-sm bg-slate-400/60" />Previous week</span><span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded-sm" style={{ background: GREEN }} />Last week</span></div>}>
+          right={<div className="flex items-center gap-2 text-xs">
+            {([['prev', 'Previous week', PREV], ['last', 'Last week', GREEN]] as const).map(([k, l, c]) => (
+              <button key={k} type="button" onClick={() => setShow((x) => ({ ...x, [k]: !x[k] }))} title={show[k] ? 'Click to hide' : 'Click to show'}
+                className={clsx('flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 font-semibold transition', show[k] ? 'border-dark-600 bg-dark-800 text-slate-200' : 'border-dark-700 text-slate-500 line-through')}>
+                <i className="h-3 w-3 rounded-sm" style={{ background: show[k] ? c : 'transparent', border: `2px solid ${c}` }} />{l}
+              </button>
+            ))}
+          </div>}>
           <div className="space-y-2.5">
             {ww.sections.map((s) => (
               <div key={s.key} className="grid grid-cols-[minmax(0,210px)_1fr] items-center gap-3">
                 <span className="flex items-center gap-2 truncate text-xs font-semibold text-slate-200" title={s.key}><i className="h-4 w-1 shrink-0 rounded" style={{ background: colors.get(s.key) ?? GREEN }} /><span className="truncate">{s.key}</span></span>
                 <div className="space-y-1">
-                  {[{ v: s.prev, c: 'rgba(148,163,184,0.55)', strong: false }, { v: s.last, c: GREEN, strong: true }].map((b, i) => (
+                  {[{ v: s.prev, c: PREV, strong: false, on: show.prev }, { v: s.last, c: GREEN, strong: true, on: show.last }].filter((b) => b.on).map((b, i) => (
                     <div key={i} className="flex items-center gap-2">
                       <div className="h-2.5 rounded-full" style={{ width: `${Math.max(b.v > 0 ? 1 : 0, (b.v / top) * 85)}%`, background: b.c }} />
-                      <span className={clsx('font-mono text-[11px]', b.strong ? 'font-bold text-emerald-300' : 'text-slate-500')}>{b.v.toFixed(2)}%</span>
+                      <span className={clsx('font-mono text-[11px] font-bold', b.strong ? 'text-emerald-300' : 'text-indigo-300')}>{b.v.toFixed(2)}%</span>
                     </div>
                   ))}
                 </div>

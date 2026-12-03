@@ -308,7 +308,7 @@ export default function ScheduleSheet() {
                           <td className="border-b border-dark-800 px-2 text-center">
                             <div className="flex items-center justify-center gap-1.5"><StatusBadge status={mm.status} />{mm.delayDays > 0 && <span className="font-mono text-[11px] text-brand-rose">+{mm.delayDays}d</span>}</div>
                           </td>
-                          {colEdit && canPlan ? (
+                          {colEdit && canField('incharge') ? (
                             <>
                               <td className={clsx('border-b border-dark-800 p-0', draft[a.activityId] && 'incharge' in draft[a.activityId] && 'bg-solar-amber/15')}>
                                 <input className="sheet-input min-w-[150px]" list="incharge-list" placeholder="Name" value={r.incharge ?? ''} onChange={(e) => change(a, 'incharge', e.target.value)} />
@@ -325,7 +325,7 @@ export default function ScheduleSheet() {
                             </>
                           )}
                           <td className="border-b border-dark-800 px-2 text-center">
-                            <button disabled={!canPlan} onClick={() => setEditRow(byId.get(a.activityId) ?? a)} className="inline-flex items-center gap-1 rounded-md border border-brand-blue/50 bg-brand-blue/10 px-2.5 py-1 text-xs font-semibold text-blue-300 hover:bg-brand-blue/20 disabled:opacity-40"><Pencil className="h-3 w-3" />Edit</button>
+                            <button disabled={!canEdit} onClick={() => setEditRow(byId.get(a.activityId) ?? a)} className="inline-flex items-center gap-1 rounded-md border border-brand-blue/50 bg-brand-blue/10 px-2.5 py-1 text-xs font-semibold text-blue-300 hover:bg-brand-blue/20 disabled:opacity-40"><Pencil className="h-3 w-3" />Edit</button>
                           </td>
                         </tr>
                       );
@@ -365,6 +365,7 @@ function EditActivityModal({ act, onClose }: { act: Activity; onClose: () => voi
   const [busy, setBusy] = useState('');
   const set = (k: string, v: unknown) => setR((cur) => ({ ...cur, ...derive(cal, cur, k, v) }) as Activity);
   const custom = act.activityId.startsWith('CUS-');
+  const lock = isActualsOnly(user); // user@: planned fields, name, section, department and remarks are read-only
   const ad = actualDur(cal, r);
   const save = async () => {
     const p: Record<string, unknown> = {};
@@ -398,15 +399,15 @@ function EditActivityModal({ act, onClose }: { act: Activity; onClose: () => voi
   return (
     <Modal open onClose={onClose} title={<span>Edit activity <span className="font-mono text-solar-gold">{act.activityId}</span></span>} wide>
       <div className="grid gap-3 md:grid-cols-3">
-        <div className="md:col-span-3"><Field label="Activity name"><Input className="w-full" value={r.activityName} onChange={(e) => set('activityName', e.target.value)} /></Field></div>
-        <Field label="Section"><Select value={r.section} onChange={(e) => set('section', e.target.value)}>{[...new Set([r.section, ...ORDER])].map((s) => <option key={s}>{s}</option>)}</Select></Field>
-        <Field label="Department"><Select value={String(r.department)} onChange={(e) => set('department', e.target.value)}>{DEPARTMENTS.map((d) => <option key={d}>{d}</option>)}</Select></Field>
+        <div className="md:col-span-3"><Field label="Activity name"><Input className="w-full" disabled={lock} value={r.activityName} onChange={(e) => set('activityName', e.target.value)} /></Field></div>
+        <Field label="Section"><Select disabled={lock} value={r.section} onChange={(e) => set('section', e.target.value)}>{[...new Set([r.section, ...ORDER])].map((s) => <option key={s}>{s}</option>)}</Select></Field>
+        <Field label="Department"><Select disabled={lock} value={String(r.department)} onChange={(e) => set('department', e.target.value)}>{DEPARTMENTS.map((d) => <option key={d}>{d}</option>)}</Select></Field>
         <Field label="Progress %"><Input className="w-full" type="number" min={0} max={100} value={r.progressPercent} onChange={(e) => set('progressPercent', e.target.value)} /></Field>
       </div>
       <div className="mt-4 grid gap-3 rounded-xl border border-dark-700 bg-dark-950/50 p-3 md:grid-cols-3">
-        <Field label="Planned duration (working days)"><Input className="w-full" type="number" min={0} disabled={r.isMilestone} value={r.plannedDuration} onChange={(e) => set('plannedDuration', e.target.value)} /></Field>
-        <Field label="Planned start"><Input className="w-full" type="date" value={r.plannedStartDate} onChange={(e) => set('plannedStartDate', e.target.value)} /></Field>
-        <Field label="Planned end"><Input className="w-full" type="date" value={r.plannedEndDate} onChange={(e) => set('plannedEndDate', e.target.value)} /></Field>
+        <Field label="Planned duration (working days)"><Input className="w-full" type="number" min={0} disabled={lock || r.isMilestone} value={r.plannedDuration} onChange={(e) => set('plannedDuration', e.target.value)} /></Field>
+        <Field label="Planned start"><Input className="w-full" type="date" disabled={lock} value={r.plannedStartDate} onChange={(e) => set('plannedStartDate', e.target.value)} /></Field>
+        <Field label="Planned end"><Input className="w-full" type="date" disabled={lock} value={r.plannedEndDate} onChange={(e) => set('plannedEndDate', e.target.value)} /></Field>
         <Field label="Actual duration (working days)"><Input className="w-full" type="number" min={1} placeholder="auto" value={ad ?? ''} onChange={(e) => set('actualDuration', e.target.value)} /></Field>
         <Field label="Actual start"><Input className="w-full" type="date" value={r.actualStartDate ?? ''} onChange={(e) => set('actualStartDate', e.target.value)} /></Field>
         <Field label="Actual end"><Input className="w-full" type="date" value={r.actualEndDate ?? ''} onChange={(e) => set('actualEndDate', e.target.value)} /></Field>
@@ -419,10 +420,10 @@ function EditActivityModal({ act, onClose }: { act: Activity; onClose: () => voi
         </Field>
         <Field label="Activity incharge"><Input className="w-full" list="incharge-list" value={r.incharge ?? ''} onChange={(e) => set('incharge', e.target.value)} placeholder="Staff name" /></Field>
         <Field label="Delay reason (if delayed)"><Input className="w-full" value={r.delayReason ?? ''} onChange={(e) => set('delayReason', e.target.value)} placeholder="e.g. Land owner dispute, material not delivered" /></Field>
-        <div className="md:col-span-3"><Field label="Remarks / hold reason"><Input className="w-full" value={r.remarks ?? ''} onChange={(e) => set('remarks', e.target.value)} /></Field></div>
+        <div className="md:col-span-3"><Field label="Remarks / hold reason"><Input className="w-full" disabled={lock} value={r.remarks ?? ''} onChange={(e) => set('remarks', e.target.value)} /></Field></div>
       </div>
       <div className="mt-5 flex items-center gap-2">
-        {custom && user.canEdit && <Button variant="danger" loading={busy === 'del'} onClick={del}><Trash2 className="h-4 w-4" />Delete</Button>}
+        {custom && user.canEdit && !lock && <Button variant="danger" loading={busy === 'del'} onClick={del}><Trash2 className="h-4 w-4" />Delete</Button>}
         <span className="flex-1 text-xs text-slate-500">Dates follow the working calendar: all 7 days are working (Sundays included); only gazetted holidays are skipped.</span>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
         <Button loading={busy === 'save'} onClick={save}><Save className="h-4 w-4" />Save activity</Button>

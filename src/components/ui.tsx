@@ -66,7 +66,7 @@ export function Button({ variant = 'primary', size = 'md', loading, className, c
   );
 }
 
-export const inputCls = 'rounded-lg border border-dark-600 bg-dark-900 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 hover:border-dark-500 focus:border-solar-amber focus:outline-none focus:ring-2 focus:ring-solar-amber/25';
+export const inputCls = 'rounded-lg border border-dark-600 bg-dark-900 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 hover:border-dark-500 focus:border-solar-amber focus:outline-none focus:ring-2 focus:ring-solar-amber/25 disabled:cursor-not-allowed disabled:opacity-45';
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={clsx(inputCls, !/\bw-/.test(props.className ?? '') && 'w-full', props.className)} />;

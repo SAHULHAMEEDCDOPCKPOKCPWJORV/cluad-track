@@ -246,7 +246,7 @@ export async function updateActivities(
   const full = hasFullAccess(u);
   if (!full && (action === 'reschedule' || action === 'rebaseline')) throw new HttpError(403, 'Only Planning (PLAN) or Commissioning (COMM) can re-plan the whole schedule');
   const actualsOnly = isActualsOnly(u);
-  const NOPE = 'Invalid: this account can only enter actual start, actual end, actual duration and progress %.';
+  const NOPE = 'Invalid: this account can only enter actual dates, actual duration, progress %, status, incharge and delay reason.';
   if (actualsOnly && (action !== 'edit' || (opts.deleteIds?.length ?? 0) > 0)) throw new HttpError(403, NOPE);
 
   for (const p of patches ?? []) {

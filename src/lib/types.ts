@@ -146,14 +146,15 @@ export const canSignIn = (u: { email: string } | null | undefined) => !!u && ALL
 export const VIEW_ONLY_EMAILS = [MANAGEMENT_EMAIL];
 export const isViewOnly = (u: { email?: string } | null | undefined) => !!u?.email && VIEW_ONLY_EMAILS.includes(u.email.trim().toLowerCase());
 /**
- * Actual-only accounts (user@swelectes.com): may enter actual start, actual end, actual duration and progress %
+ * Actual-only accounts (user@swelectes.com): may enter actual start, actual end, actual duration, progress %,
+ * status (on hold / release), activity incharge and delay reason
  * on existing activities; cannot change planned dates/durations, create, edit or password-protect projects, and
  * never see Activity History, User Management or Access Control.
  */
 export const ACTUALS_ONLY_EMAILS = ['user@swelectes.com'];
 export const isActualsOnly = (u: { email?: string } | null | undefined) => !!u?.email && ACTUALS_ONLY_EMAILS.includes(u.email.trim().toLowerCase());
 /** The only activity fields an actual-only account may change. */
-export const ACTUAL_FIELDS = ['actualStartDate', 'actualEndDate', 'actualDuration', 'progressPercent'] as const;
+export const ACTUAL_FIELDS = ['actualStartDate', 'actualEndDate', 'actualDuration', 'progressPercent', 'status', 'incharge', 'delayReason'] as const;
 /** Opens password-protected projects without the project password. */
 export const bypassesProjectLock = (u: { email: string } | null | undefined) => !!u && u.email.trim().toLowerCase() === MANAGEMENT_EMAIL;
 export const CREDIT = 'This website is completely developed by Mr. SAHUL HAMEED M';

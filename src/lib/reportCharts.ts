@@ -199,7 +199,7 @@ export function weekBarsPng(rows: WeekRow[], o: { width: number; height: number;
   const X = (v: number) => L + (v / top) * pw;
   font(g, 11);
   // legend
-  const leg: [string, string][] = [[o.prevLabel, '#cbd5e1'], [o.lastLabel, GREEN]];
+  const leg: [string, string][] = [[o.prevLabel, '#818cf8'], [o.lastLabel, GREEN]];
   let lx = L;
   for (const [t, c] of leg) { g.fillStyle = c; g.fillRect(lx, 8, 12, 12); g.fillStyle = '#334155'; g.textAlign = 'left'; g.fillText(t, lx + 17, 18); lx += g.measureText(t).width + 40; }
   // grid
@@ -221,10 +221,10 @@ export function weekBarsPng(rows: WeekRow[], o: { width: number; height: number;
       g.fillStyle = c;
       const w = Math.max(v > 0 ? 2 : 0, X(v) - L);
       g.beginPath(); g.roundRect(L, y, w, bh, 3); g.fill();
-      g.fillStyle = strong ? '#065f46' : MUTED; font(g, 10.5, strong ? 'bold' : 'normal'); g.textAlign = 'left';
+      g.fillStyle = strong ? '#065f46' : '#4338ca'; font(g, 10.5, strong ? 'bold' : 'normal'); g.textAlign = 'left';
       g.fillText(`${v.toFixed(2)}%`, L + w + 5, y + bh - 2);
     };
-    bar(r.prev, cy - bh - 1, '#cbd5e1', false);
+    bar(r.prev, cy - bh - 1, '#818cf8', false);
     bar(r.last, cy + 1, GREEN, true);
   });
   return cv.toDataURL('image/png');

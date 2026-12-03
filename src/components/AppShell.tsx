@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
 import {
-  LayoutGrid, GanttChartSquare, FileSpreadsheet, AlertCircle, BrainCircuit, FolderOpen, CalendarDays, History, Users, LogOut, KeyRound, Menu, PanelLeftClose, PanelLeftOpen,
+  LayoutGrid, GanttChartSquare, FileSpreadsheet, AlertCircle, FolderOpen, CalendarDays, History, Users, LogOut, KeyRound, Menu, PanelLeftClose, PanelLeftOpen,
   CheckCircle2, XCircle, Lock, SlidersHorizontal, Zap, Cloud, Save, FileText, Loader2, Home, HardHat, Newspaper, ShieldCheck, BarChart3, Users2, Plug, UserCog,
 } from 'lucide-react';
 import { api, ApiError, type LiveChange, type ProjectSummary } from '@/lib/api';
@@ -21,7 +21,6 @@ import GanttView from './views/GanttView';
 import ScheduleSheet from './views/ScheduleSheet';
 import DelaysView from './views/DelaysView';
 import ManpowerView from './views/ManpowerView';
-import ReportView from './views/ReportView';
 import ProjectsView, { ProjectSetupPage } from './views/ProjectsView';
 import CalendarView from './views/CalendarView';
 import AuditView from './views/AuditView';
@@ -34,7 +33,7 @@ import LeadsView from './views/LeadsView';
 import SettingsView from './views/SettingsView';
 import AccessView from './views/AccessView';
 
-export type View = 'home' | 'projects' | 'setup' | 'schedule' | 'gantt' | 'dashboard' | 'manpower' | 'delays' | 'report' | 'calendar' | 'news' | 'reputation' | 'social' | 'leads' | 'users' | 'audit' | 'access' | 'settings';
+export type View = 'home' | 'projects' | 'setup' | 'schedule' | 'gantt' | 'dashboard' | 'manpower' | 'delays' | 'calendar' | 'news' | 'reputation' | 'social' | 'leads' | 'users' | 'audit' | 'access' | 'settings';
 
 export interface Model {
   cal: WorkCalendar;
@@ -92,7 +91,6 @@ const NAV: NavItem[] = [
   { view: 'dashboard', label: 'Project Dashboard', icon: <LayoutGrid className="h-[18px] w-[18px]" />, needsProject: true, group: 'Planning & Scheduling' },
   { view: 'manpower', label: 'Manpower Management', icon: <HardHat className="h-[18px] w-[18px]" />, needsProject: true, group: 'Planning & Scheduling' },
   { view: 'delays', label: 'Delays & Hold Impact', icon: <AlertCircle className="h-[18px] w-[18px]" />, needsProject: true, group: 'Planning & Scheduling' },
-  { view: 'report', label: 'AI Project Report', icon: <BrainCircuit className="h-[18px] w-[18px]" />, needsProject: true, group: 'Planning & Scheduling' },
   { view: 'calendar', label: 'Holiday Calendar', icon: <CalendarDays className="h-[18px] w-[18px]" />, group: 'Planning & Scheduling' },
   { view: 'home', label: 'MarCom Home', icon: <Home className="h-[18px] w-[18px]" />, group: 'MarCom' },
   { view: 'news', label: 'Solar News', icon: <Newspaper className="h-[18px] w-[18px]" />, group: 'MarCom' },
@@ -112,7 +110,7 @@ const SECTION_STYLE: Record<string, { box: string; dot: string; text: string }> 
   'Planning & Scheduling': { box: 'border-emerald-500/30 bg-emerald-500/10', dot: 'bg-emerald-400', text: 'text-emerald-300' },
   MarCom: { box: 'border-sky-500/30 bg-sky-500/10', dot: 'bg-sky-400', text: 'text-sky-300' },
 };
-const PROJECT_VIEWS: View[] = ['projects', 'setup', 'schedule', 'gantt', 'dashboard', 'manpower', 'delays', 'report', 'calendar'];
+const PROJECT_VIEWS: View[] = ['projects', 'setup', 'schedule', 'gantt', 'dashboard', 'manpower', 'delays', 'calendar'];
 /** Which access-control area each page belongs to (null = Home / admin-only pages). */
 const moduleOf = (v: View): ModuleKey | null =>
   v === 'manpower' ? 'manpower' : PROJECT_VIEWS.includes(v) ? 'projects' : v === 'news' || v === 'reputation' || v === 'social' || v === 'leads' || v === 'users' || v === 'audit' ? v : null;
@@ -157,7 +155,7 @@ function Workspace({ user, storeKind, onLogout, onUser }: { user: SessionUser; s
   const [projectId, setProjectId] = useState<string | null>(null);
   const [view, setViewState] = useState<View>(() => {
     const v = typeof window !== 'undefined' ? (localStorage.getItem('swelect.view') as View | null) : null;
-    if (!v || v === 'settings') return 'projects'; // Planning & Scheduling home
+    if (!v || v === 'settings' || !NAV.some((n) => n.view === v)) return 'projects'; // Planning & Scheduling home (also for removed pages)
     // A project is only opened from Project Storage, so a fresh start never lands inside a project page.
     return PROJECT_VIEWS.includes(v) && v !== 'calendar' && v !== 'setup' ? 'projects' : v;
   });
@@ -365,10 +363,10 @@ function Workspace({ user, storeKind, onLogout, onUser }: { user: SessionUser; s
     body = {
       home: <HomeView />, news: <NewsView />, reputation: <ReputationView />, social: <SocialView />, leads: <LeadsView />, settings: <SettingsView />, access: <AccessView />,
       projects: <ProjectsView />, setup: <ProjectSetupPage />, schedule: <ScheduleSheet />, gantt: <GanttView />, dashboard: <Dashboard />,
-      manpower: <ManpowerView />, delays: <DelaysView />, report: <ReportView />, calendar: <CalendarView />, users: <UsersView />, audit: <AuditView />,
+      manpower: <ManpowerView />, delays: <DelaysView />, calendar: <CalendarView />, users: <UsersView />, audit: <AuditView />,
     }[current.view];
 
-  const badges: Partial<Record<View, string>> = { projects: 'Home', schedule: `${visible.length || 170} Act`, delays: 'Live Risk', report: 'AI', };
+  const badges: Partial<Record<View, string>> = { projects: 'Home', schedule: `${visible.length || 170} Act`, delays: 'Live Risk' };
   const timeStr = savedAt?.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' });
 
   return (

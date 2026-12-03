@@ -312,7 +312,7 @@ export async function exportPdf(x: ExportCtx) {
     doc.setFillColor(...mix(BLUE, 0.6)); doc.roundedRect(bx0, sy + 30, Math.max(1, (bw2 * plan) / top), 2.6, 1.3, 1.3, 'F');
     doc.setFillColor(...rgb(GREEN)); doc.roundedRect(bx0, sy + 34, Math.max(ach > 0 ? 1 : 0.01, (bw2 * Math.max(0, ach)) / top), 2.6, 1.3, 1.3, 'F');
   };
-  weekCard(0, 'Previous Week', `${ddmm(prevFrom)} - ${ddmm(prevTo)}`, A1 - A0, P1 - P0, A0, A1, '#94a3b8', [count('prev', 'Completed'), count('prev', 'Started'), count('prev', 'Updated')]);
+  weekCard(0, 'Previous Week', `${ddmm(prevFrom)} - ${ddmm(prevTo)}`, A1 - A0, P1 - P0, A0, A1, '#818cf8', [count('prev', 'Completed'), count('prev', 'Started'), count('prev', 'Updated')]);
   weekCard(1, 'Last Week', `${ddmm(lastFrom)} - ${ddmm(today)}`, A2 - A1, P2 - P1, A1, A2, GREEN, [count('last', 'Completed'), count('last', 'Started'), count('last', 'Updated')]);
   weekCard(2, 'Two Weeks Total', `${ddmm(prevFrom)} - ${ddmm(today)}`, A2 - A0, P2 - P0, A0, A2, BLUE, [count('prev', 'Completed') + count('last', 'Completed'), count('prev', 'Started') + count('last', 'Started'), count('prev', 'Updated') + count('last', 'Updated')]);
 
