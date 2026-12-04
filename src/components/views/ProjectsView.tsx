@@ -1,10 +1,9 @@
 'use client';
 import { useMemo, useState } from 'react';
-import { Plus, MapPin, Zap, Pencil, Trash2, Copy, ExternalLink, Search, CalendarDays, Clock, Layers, TrendingUp, FolderOpen, X, Zap as Bolt, Lock, KeyRound, LayoutGrid, FileSpreadsheet } from 'lucide-react';
+import { Plus, MapPin, Zap, Pencil, Trash2, Copy, ExternalLink, Search, CalendarDays, Clock, Layers, TrendingUp, FolderOpen, X, Zap as Bolt, Lock, Tag, KeyRound, LayoutGrid, FileSpreadsheet } from 'lucide-react';
 import clsx from 'clsx';
 import { useApp, statusPill } from '../AppShell';
-import { Card, Button, C, Modal, Input, SecretInput, Select, Empty, SERIES, Field } from '../ui';
-import { Donut, Legendish, VBars } from '../charts';
+import { Button, C, Modal, Input, SecretInput, Select, Empty, SERIES, Field } from '../ui';
 import { PageHeader } from '../Brand';
 import { api } from '@/lib/api';
 import type { Project } from '@/lib/types';
@@ -77,30 +76,79 @@ export default function ProjectsView({ notice }: { notice?: string } = {}) {
     <div className="relative space-y-6">
       <div className="storage-bg pointer-events-none fixed inset-0 bg-cover bg-center lg:left-72" aria-hidden />
       <div className="relative space-y-6">
-      {/* Hero banner */}
-      <section className="login-hero relative overflow-hidden rounded-3xl border border-white/10 shadow-2xl shadow-black/40">
+      {/* Heading: title, key figures and a compact portfolio overview */}
+      <section className="login-hero relative overflow-hidden rounded-2xl border border-white/10 shadow-xl shadow-black/40">
         <img src="/solar-farm.jpg" alt="" className="absolute inset-0 h-full w-full object-cover" />
-        <div className="absolute inset-0" style={{ background: 'linear-gradient(100deg, rgba(2,12,20,0.95) 0%, rgba(2,12,20,0.82) 45%, rgba(2,12,20,0.35) 100%)' }} />
-        <div className="relative flex flex-wrap items-end justify-between gap-6 p-6 md:p-8">
-          <div className="min-w-0 max-w-2xl">
-            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/40 px-3 py-1 text-[11px] font-bold uppercase tracking-widest" style={{ color: '#6ee7b7', background: 'rgba(16,185,129,0.15)' }}><FolderOpen className="h-3.5 w-3.5" />SWELECT Project Control</span>
-            <h1 className="mt-3 text-3xl font-extrabold tracking-tight md:text-4xl" style={WHITE}>Project Storage &amp; Workspace</h1>
-            <p className="mt-2 text-sm md:text-base" style={{ color: '#d6dee8' }}>Multi-project solar portfolio · every project in its own secure workspace</p>
-            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {[
-                { l: 'Projects', v: String(projects.length), c: '#6ee7b7' },
-                { l: 'Total Capacity', v: `${totalMw} MW`, c: '#fcd34d' },
-                { l: 'Avg Progress', v: `${avgProg}%`, c: '#67e8f9' },
-                { l: 'Ongoing', v: String(active), c: '#93c5fd' },
-              ].map((t) => (
-                <div key={t.l} className="rounded-xl border border-white/15 px-4 py-3 backdrop-blur-md" style={{ background: 'rgba(255,255,255,0.08)' }}>
-                  <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: '#94a3b8' }}>{t.l}</div>
-                  <div className="mt-1 font-mono text-xl font-bold" style={{ color: t.c }}>{t.v}</div>
-                </div>
-              ))}
+        <div className="absolute inset-0" style={{ background: 'linear-gradient(100deg, rgba(2,12,20,0.96) 0%, rgba(2,12,20,0.88) 55%, rgba(2,12,20,0.7) 100%)' }} />
+        <div className="relative space-y-3 p-4 md:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="flex items-center gap-2 text-xl font-extrabold tracking-tight md:text-2xl" style={WHITE}><FolderOpen className="h-5 w-5 shrink-0" style={{ color: '#6ee7b7' }} />Project Storage &amp; Workspace</h1>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {[
+                  { l: 'Projects', v: String(projects.length), c: '#6ee7b7' },
+                  { l: 'Capacity', v: `${totalMw} MW`, c: '#fcd34d' },
+                  { l: 'Avg progress', v: `${avgProg}%`, c: '#67e8f9' },
+                  { l: 'Ongoing', v: String(active), c: '#93c5fd' },
+                ].map((t) => (
+                  <span key={t.l} className="inline-flex items-baseline gap-1.5 rounded-full border border-white/15 px-2.5 py-1 text-[11px]" style={{ background: 'rgba(255,255,255,0.07)', color: '#d6dee8' }}>{t.l}<b className="font-mono text-[13px]" style={{ color: t.c }}>{t.v}</b></span>
+                ))}
+              </div>
             </div>
+            {canCreate && <Button onClick={() => setEditing('new')} className="shadow-lg shadow-emerald-500/30"><Plus className="h-4 w-4" />Create New Project</Button>}
           </div>
-          {canCreate && <Button onClick={() => setEditing('new')} className="px-5 py-3 text-base shadow-lg shadow-emerald-500/30"><Plus className="h-5 w-5" />Create New Project</Button>}
+
+          {projects.length > 0 && (
+            <div className="grid gap-2.5 md:grid-cols-3">
+              {/* Capacity by state */}
+              <div className="rounded-xl border border-white/15 p-3" style={{ background: 'rgba(2,12,20,0.62)' }}>
+                <div className="mb-2 flex items-baseline justify-between text-xs"><b style={WHITE}>Capacity by State</b><span className="font-mono" style={{ color: '#fcd34d' }}>{totalMw} MW</span></div>
+                <div className="max-h-[76px] space-y-1.5 overflow-y-auto pr-1">
+                  {[...byState].sort((x, y) => y.MW - x.MW).map((r) => (
+                    <div key={r.state} className="flex items-center gap-2 text-[11px]">
+                      <span className="w-24 shrink-0 truncate" style={{ color: '#d6dee8' }} title={r.state}>{r.state}</span>
+                      <span className="h-2 flex-1 overflow-hidden rounded-full" style={{ background: 'rgba(255,255,255,0.1)' }}><span className="block h-full rounded-full" style={{ width: `${totalMw ? (r.MW / totalMw) * 100 : 0}%`, background: '#f59e0b' }} /></span>
+                      <span className="w-12 shrink-0 text-right font-mono" style={{ color: '#fde68a' }}>{Math.round(r.MW * 100) / 100}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              {/* Project status */}
+              <div className="rounded-xl border border-white/15 p-3" style={{ background: 'rgba(2,12,20,0.62)' }}>
+                <div className="mb-2 flex items-baseline justify-between text-xs"><b style={WHITE}>Project Status</b><span className="font-mono" style={{ color: '#d6dee8' }}>{projects.length} projects</span></div>
+                <div className="flex h-2.5 overflow-hidden rounded-full" style={{ background: 'rgba(255,255,255,0.1)' }}>
+                  {statusData.filter((d) => d.value).map((d) => <span key={d.name} style={{ width: `${(d.value / projects.length) * 100}%`, background: d.color }} title={`${d.name}: ${d.value}`} />)}
+                </div>
+                <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
+                  {statusData.map((d) => (
+                    <span key={d.name} className="flex items-center justify-between gap-2" style={{ color: '#d6dee8' }}><span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-sm" style={{ background: d.color }} />{d.name}</span><b className="font-mono" style={{ color: d.value ? '#fff' : '#7b8a9e' }}>{d.value}</b></span>
+                  ))}
+                </div>
+              </div>
+              {/* Portfolio timeline */}
+              <div className="rounded-xl border border-white/15 p-3" style={{ background: 'rgba(2,12,20,0.62)' }}>
+                <div className="mb-2 flex items-baseline justify-between gap-2 text-xs"><b style={WHITE}>Portfolio Timeline</b><span className="truncate font-mono text-[10px]" style={{ color: '#a9b6c6' }}>{fmt(tlMin)} → {fmt(tlMax)}</span></div>
+                <div className="max-h-[76px] space-y-1.5 overflow-y-auto pr-1">
+                  {projects.map((p, i) => {
+                    const prog = summaries[p.id]?.progress ?? 0;
+                    const lockedP = p.locked && !p.unlocked;
+                    const col = SERIES[i % SERIES.length];
+                    return (
+                      <div key={p.id} className="flex items-center gap-2 text-[11px]">
+                        <span className="w-24 shrink-0 truncate" style={{ color: '#d6dee8' }} title={p.name}>{p.name}</span>
+                        <span className="relative h-2 flex-1 rounded-full" style={{ background: 'rgba(255,255,255,0.08)' }}>
+                          <span className="absolute h-full overflow-hidden rounded-full" style={{ left: `${(diffDays(tlMin, p.plannedStartDate) / span) * 100}%`, width: `${Math.max(3, (diffDays(p.plannedStartDate, p.plannedEndDate) / span) * 100)}%`, background: `${col}55` }}>
+                            <span className="block h-full" style={{ width: `${lockedP ? 0 : prog}%`, background: col }} />
+                          </span>
+                        </span>
+                        <span className="w-10 shrink-0 text-right font-mono" style={{ color: '#eef2f6' }}>{lockedP ? <Lock className="ml-auto h-3 w-3" style={{ color: '#fcd34d' }} /> : `${Math.round(prog)}%`}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -126,21 +174,25 @@ export default function ProjectsView({ notice }: { notice?: string } = {}) {
               return (
                 <div key={p.id} className={clsx('group flex flex-col overflow-hidden rounded-2xl border bg-dark-900/90 shadow-xl shadow-black/30 backdrop-blur-md transition duration-200 hover:-translate-y-1', sel ? 'border-brand-emerald shadow-[0_0_28px_-6px_rgba(16,185,129,0.55)]' : 'border-dark-700 hover:border-brand-emerald/50')}>
                   {/* photo strip */}
-                  <div className="login-hero relative h-28 shrink-0 overflow-hidden">
+                  <div className="login-hero relative shrink-0 overflow-hidden" style={{ minHeight: 168 }}>
                     <img src="/solar-farm.jpg" alt="" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" />
-                    <div className="absolute inset-0" style={{ background: `linear-gradient(180deg, rgba(2,12,20,0.15), rgba(2,12,20,0.85)), linear-gradient(90deg, ${statusColor}55, transparent 60%)` }} />
-                    <div className="absolute inset-x-4 top-3 flex items-center justify-between">
-                      <span className="flex items-center gap-1.5">
-                        <span className="rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold" style={{ background: 'rgba(2,12,20,0.7)', color: '#f1f5f9' }}>{p.projectType}</span>
-                        {p.projectCode && <span className="rounded-md px-2.5 py-1 font-mono text-[11px] font-bold tracking-wide" style={{ background: 'rgba(16,185,129,0.85)', color: '#fff' }} title="Project ID">ID {p.projectCode}</span>}
-                      </span>
-                      <span className="rounded-full px-2.5 py-1 text-xs font-bold" style={{ background: 'rgba(2,12,20,0.7)', color: statusColor, border: `1px solid ${statusColor}88` }}>● {p.status}</span>
-                    </div>
-                    <div className="absolute inset-x-4 bottom-3 flex items-end gap-3">
-                      <ProgressRing value={hidden ? null : prog} color={statusColor} />
-                      <div className="min-w-0 pb-0.5">
-                        <h3 className="flex items-center gap-1.5 truncate text-lg font-bold leading-tight" style={WHITE} title={p.name}>{p.locked && <Lock className="h-4 w-4 shrink-0" style={{ color: '#fcd34d' }} aria-label="Password protected" />}<span className="truncate">{p.name}</span></h3>
-                        <p className="mt-0.5 flex items-center gap-1 truncate text-xs" style={{ color: '#d6dee8' }}><MapPin className="h-3.5 w-3.5 shrink-0" style={{ color: '#6ee7b7' }} />{[p.village, p.district, p.state].filter(Boolean).join(', ') || '—'}</p>
+                    {/* strong dark wash so the text always reads clearly over the photo */}
+                    <div className="absolute inset-0" style={{ background: `linear-gradient(180deg, rgba(2,12,20,0.35) 0%, rgba(2,12,20,0.7) 45%, rgba(2,12,20,0.94) 100%), linear-gradient(90deg, ${statusColor}40, transparent 65%)` }} />
+                    <div className="relative flex h-full flex-col justify-between gap-3 p-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-md px-2.5 py-1 font-mono text-xs font-bold shadow-md" style={{ background: '#0b1220', color: '#f8fafc', border: '1px solid rgba(255,255,255,0.28)' }}>{p.projectType}</span>
+                          {p.projectCode && <span className="flex items-center gap-1 rounded-md px-2.5 py-1 font-mono text-xs font-extrabold tracking-wide shadow-md" style={{ background: '#059669', color: '#ffffff', border: '1px solid #6ee7b7', boxShadow: '0 0 12px rgba(16,185,129,0.55)' }} title="Project ID"><Tag className="h-3.5 w-3.5" />ID {p.projectCode}</span>}
+                        </span>
+                        <span className="flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold shadow-md" style={{ background: statusColor, color: '#ffffff', border: '1px solid rgba(255,255,255,0.45)', boxShadow: `0 0 12px ${statusColor}88` }}><span className="h-2 w-2 rounded-full" style={{ background: '#ffffff' }} />{p.status}</span>
+                      </div>
+                      {/* highlighted name panel */}
+                      <div className="flex items-center gap-3 rounded-xl p-2.5 backdrop-blur-sm" style={{ background: 'rgba(2,12,20,0.78)', border: `1px solid ${statusColor}66`, boxShadow: `inset 3px 0 0 ${statusColor}` }}>
+                        <ProgressRing value={hidden ? null : prog} color={statusColor} />
+                        <div className="min-w-0 flex-1">
+                          <h3 className="flex items-start gap-1.5 text-[19px] font-extrabold leading-snug" style={{ ...WHITE, textShadow: '0 1px 3px rgba(0,0,0,0.9)' }} title={p.name}>{p.locked && <Lock className="mt-1 h-4 w-4 shrink-0" style={{ color: '#fcd34d' }} aria-label="Password protected" />}<span className="line-clamp-2 break-words">{p.name}</span></h3>
+                          <p className="mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[13px] font-semibold" style={{ background: 'rgba(16,185,129,0.16)', color: '#ecfdf5', border: '1px solid rgba(110,231,183,0.45)' }}><MapPin className="h-3.5 w-3.5 shrink-0" style={{ color: '#6ee7b7' }} /><span className="truncate">{[p.village, p.district, p.state].filter(Boolean).join(', ') || '—'}</span></p>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -201,27 +253,6 @@ export default function ProjectsView({ notice }: { notice?: string } = {}) {
           </div>
           {!shown.length && <p className="py-6 text-center text-sm text-slate-500">No projects match these filters.</p>}
 
-          <div className="grid gap-4 xl:grid-cols-3">
-            <Card title="Capacity by State" subtitle="MW across the portfolio"><VBars data={byState} xKey="state" bars={[{ key: 'MW', name: 'MW', color: C.amber }]} height={200} /></Card>
-            <Card title="Project Status"><Donut data={statusData} height={150} center={String(projects.length)} sub="projects" /><div className="mt-3"><Legendish items={statusData} /></div></Card>
-            <Card title="Portfolio Timeline" subtitle={`${fmt(tlMin)} → ${fmt(tlMax)}`}>
-              <div className="space-y-2">
-                {projects.map((p, i) => {
-                  const prog = summaries[p.id]?.progress ?? 0;
-                  return (
-                    <div key={p.id} className="text-xs">
-                      <div className="mb-0.5 flex justify-between"><span className="truncate text-slate-300">{p.name}</span><span className="font-mono text-slate-500">{p.locked && !p.unlocked ? '🔒' : `${prog}%`}</span></div>
-                      <div className="relative h-3 rounded bg-dark-900">
-                        <div className="absolute h-3 rounded" style={{ left: `${(diffDays(tlMin, p.plannedStartDate) / span) * 100}%`, width: `${Math.max(2, (diffDays(p.plannedStartDate, p.plannedEndDate) / span) * 100)}%`, background: `${SERIES[i % SERIES.length]}44`, border: `1px solid ${SERIES[i % SERIES.length]}` }}>
-                          <div className="h-full rounded" style={{ width: `${p.locked && !p.unlocked ? 0 : prog}%`, background: SERIES[i % SERIES.length] }} />
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </Card>
-          </div>
         </>
       )}
       </div>
@@ -659,14 +690,14 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
 
 /** Small progress ring on the project card photo strip. */
 function ProgressRing({ value, color }: { value: number | null; color: string }) {
-  const r = 22, c = 2 * Math.PI * r, v = value == null ? 0 : Math.max(0, Math.min(100, value));
+  const r = 26, c = 2 * Math.PI * r, v = value == null ? 0 : Math.max(0, Math.min(100, value));
   return (
-    <div className="relative h-14 w-14 shrink-0 rounded-full shadow-lg" style={{ background: 'rgba(2,12,20,0.75)' }}>
-      <svg viewBox="0 0 56 56" className="h-14 w-14 -rotate-90">
-        <circle cx="28" cy="28" r={r} fill="none" stroke="rgba(255,255,255,0.15)" strokeWidth="5" />
-        <circle cx="28" cy="28" r={r} fill="none" stroke={color} strokeWidth="5" strokeLinecap="round" strokeDasharray={`${(c * v) / 100} ${c}`} />
+    <div className="relative h-16 w-16 shrink-0 rounded-full" style={{ background: '#050b14', boxShadow: `0 0 14px ${color}77` }}>
+      <svg viewBox="0 0 64 64" className="h-16 w-16 -rotate-90">
+        <circle cx="32" cy="32" r={r} fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="6" />
+        <circle cx="32" cy="32" r={r} fill="none" stroke={color} strokeWidth="6" strokeLinecap="round" strokeDasharray={`${(c * v) / 100} ${c}`} />
       </svg>
-      <span className="absolute inset-0 flex items-center justify-center font-mono text-[11px] font-bold" style={{ color: '#fff' }}>{value == null ? <Lock className="h-4 w-4" style={{ color: '#fcd34d' }} /> : `${Math.round(v)}%`}</span>
+      <span className="absolute inset-0 flex items-center justify-center font-mono text-sm font-extrabold" style={{ color: '#fff' }}>{value == null ? <Lock className="h-4 w-4" style={{ color: '#fcd34d' }} /> : `${Math.round(v)}%`}</span>
     </div>
   );
 }
