@@ -5,6 +5,7 @@ import { parseAnyDate, fmt } from './calendar';
 import { matchToMaster, type MatchResult } from './matching';
 import { SECTION_NAMES, CUSTOM_SECTION } from './master';
 import { loadXlsx } from './xlsxLoad';
+import { orderSections, sectionColorMap } from './sectionColors';
 
 export type ImportField = 'activityId' | 'activityName' | 'section' | 'department' | 'plannedDuration' | 'plannedStartDate' | 'plannedEndDate' | 'actualDuration' | 'actualStartDate' | 'actualEndDate' | 'progressPercent' | 'incharge' | 'delayReason' | 'remarks' | 'extra';
 
@@ -271,37 +272,94 @@ export function downloadBlob(data: BlobPart, name: string, type = 'application/v
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+/**
+ * Import template = this project's Master Schedule: the same sections, in the same order, with every activity
+ * in each section, and the schedule columns from S.No. to Progress %. Edit it and import it back.
+ */
 export async function downloadTemplate(projectName: string, acts: Activity[]) {
   const ExcelJS = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet('Schedule Import', { views: [{ state: 'frozen', ySplit: 1, xSplit: 3 }] });
-  ws.columns = [
-    { header: 'Activity ID', key: 'id', width: 12 },
-    { header: 'Activity Name', key: 'name', width: 48 },
-    { header: 'Section', key: 'section', width: 30 },
-    { header: 'Department', key: 'dept', width: 12 },
-    { header: 'Planned Duration', key: 'dur', width: 16 },
-    { header: 'Planned Start', key: 'ps', width: 14 },
-    { header: 'Planned End', key: 'pe', width: 14 },
-    { header: 'Actual Start', key: 'as', width: 14 },
-    { header: 'Actual End', key: 'ae', width: 14 },
-    { header: 'Progress %', key: 'pr', width: 12 },
-    { header: 'Remarks', key: 'rm', width: 40 },
+  const ws = wb.addWorksheet('Master Schedule', { views: [{ state: 'frozen', ySplit: 2, xSplit: 3 }] });
+  const COLS = [
+    { h: 'S.No.', w: 7 }, { h: 'Activity ID', w: 12 }, { h: 'Activity Name', w: 52 },
+    { h: 'Planned Duration', w: 11 }, { h: 'Planned Start Date', w: 13 }, { h: 'Planned End Date', w: 13 },
+    { h: 'Actual Duration', w: 11 }, { h: 'Actual Start Date', w: 13 }, { h: 'Actual End Date', w: 13 }, { h: 'Progress %', w: 11 },
   ];
-  for (const a of acts) ws.addRow({ id: a.activityId, name: a.activityName, section: a.section, dept: a.department, dur: a.plannedDuration, ps: fmt(a.plannedStartDate), pe: fmt(a.plannedEndDate), as: a.actualStartDate ? fmt(a.actualStartDate) : '', ae: a.actualEndDate ? fmt(a.actualEndDate) : '', pr: a.progressPercent, rm: a.remarks });
-  const h = ws.getRow(1);
-  h.font = { bold: true, color: { argb: 'FF030508' } };
-  h.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF59E0B' } };
-  ws.autoFilter = { from: 'A1', to: 'K1' };
+  const N = COLS.length;
+  COLS.forEach((c, i) => (ws.getColumn(i + 1).width = c.w));
+  const border = { style: 'thin' as const, color: { argb: 'FFCBD5E1' } };
+  const box = { top: border, left: border, bottom: border, right: border };
+  const argb = (hex: string) => 'FF' + hex.replace('#', '').toUpperCase();
+  const light = (hex: string, k = 0.8) => {
+    const n = parseInt(hex.replace('#', ''), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * k));
+    return 'FF' + c.map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+  };
+
+  // Title row
+  ws.mergeCells(1, 1, 1, N);
+  const t = ws.getCell(1, 1);
+  t.value = `${projectName} - Master Schedule import template (${acts.length} activities)`;
+  t.font = { bold: true, size: 13, color: { argb: 'FFFFFFFF' } };
+  t.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
+  t.alignment = { vertical: 'middle' };
+  ws.getRow(1).height = 24;
+  // Column headings (planned = gold, actual = cyan, progress = green, like the Master Schedule page)
+  const head = ws.getRow(2);
+  COLS.forEach((c, i) => {
+    const cell = head.getCell(i + 1);
+    cell.value = c.h;
+    cell.font = { bold: true, color: { argb: 'FF0B1220' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: i >= 3 && i <= 5 ? 'FFFCD34D' : i >= 6 && i <= 8 ? 'FF67E8F9' : i === 9 ? 'FF6EE7B7' : 'FFE2E8F0' } };
+    cell.alignment = { horizontal: i === 2 ? 'left' : 'center', vertical: 'middle', wrapText: true };
+    cell.border = box;
+  });
+  head.height = 32;
+
+  const sections = orderSections(acts.map((a) => a.section));
+  const colors = sectionColorMap(sections);
+  sections.forEach((sec, si) => {
+    const list = acts.filter((a) => a.section === sec).sort((a, b) => a.sNo - b.sNo);
+    const color = colors.get(sec) ?? '#64748b';
+    // Section heading row (the importer reads it as the section for the rows below it)
+    const hr = ws.addRow([]);
+    hr.getCell(3).value = `SECTION ${si + 1}: ${sec} (${list.length} activities)`;
+    for (let c = 1; c <= N; c++) {
+      const cell = hr.getCell(c);
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: light(color, 0.72) } };
+      cell.font = { bold: true, color: { argb: 'FF0B1220' } };
+      cell.border = { top: { style: 'thin', color: { argb: argb(color) } }, bottom: { style: 'thin', color: { argb: argb(color) } } };
+    }
+    hr.getCell(1).border = { ...hr.getCell(1).border, left: { style: 'thick', color: { argb: argb(color) } } };
+    hr.height = 20;
+    for (const a of list) {
+      const r = ws.addRow([
+        a.sNo, a.activityId, a.activityName,
+        a.isMilestone ? 0 : a.plannedDuration, fmt(a.plannedStartDate), fmt(a.plannedEndDate),
+        a.actualDuration ?? '', a.actualStartDate ? fmt(a.actualStartDate) : '', a.actualEndDate ? fmt(a.actualEndDate) : '',
+        Number(a.progressPercent) || 0,
+      ]);
+      for (let c = 1; c <= N; c++) {
+        const cell = r.getCell(c);
+        cell.border = box;
+        cell.alignment = { horizontal: c === 3 ? 'left' : 'center', vertical: 'middle' };
+      }
+      r.getCell(1).border = { ...box, left: { style: 'thick', color: { argb: argb(color) } } };
+    }
+  });
+  ws.autoFilter = { from: { row: 2, column: 1 }, to: { row: 2, column: N } };
+
   const notes = wb.addWorksheet('How to use');
   [
-    'SWELECT schedule import template',
-    'Dates: DD-MM-YYYY. Duration: working days (Sundays included; gazetted holidays excluded). On import the Planned Start and Planned Duration are kept and the Planned End is worked out from them.',
-    'Rows are matched to the standard activity list by Activity ID, then by name similarity.',
-    'Rows that do not match can be added as project-specific (custom) activities during import.',
-    'Leave a cell blank to keep the current value.',
-  ].forEach((t, i) => (notes.getCell(`A${i + 1}`).value = t));
-  notes.getColumn(1).width = 100;
+    'SWELECT Master Schedule import template',
+    `This file lists every activity of ${projectName} section by section, in the same order as the Master Schedule page.`,
+    'Edit the dates, durations and Progress %, then use Import Excel File on the Master Schedule page.',
+    'Dates: DD-MM-YYYY. Duration: working days (Sundays included; gazetted holidays excluded).',
+    'Planned: the Planned Start Date and Planned Duration are kept and the Planned End Date is worked out from them.',
+    'Actual: actual dates are kept as entered; the Actual Duration is counted from them.',
+    'Keep the Activity ID so each row updates the right activity. New rows without an ID are added as new activities under the section heading above them.',
+    'Section heading rows ("SECTION 1: ...") set the section for the rows below them. Do not delete them.',
+  ].forEach((x, i) => (notes.getCell(`A${i + 1}`).value = x));
+  notes.getColumn(1).width = 120;
   notes.getRow(1).font = { bold: true, size: 14 };
-  downloadBlob(await wb.xlsx.writeBuffer(), `${projectName.replace(/[^\w-]+/g, '_')}_schedule_template.xlsx`);
+  downloadBlob(await wb.xlsx.writeBuffer(), `${projectName.replace(/[^\w-]+/g, '_')}_master_schedule_template.xlsx`);
 }

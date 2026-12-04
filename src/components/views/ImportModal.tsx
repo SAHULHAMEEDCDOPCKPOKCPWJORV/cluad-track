@@ -66,7 +66,8 @@ export default function ImportModal({ open, onClose }: { open: boolean; onClose:
       // (Sheets made with Sundays off end later than this for the same duration.)
       let endFix: string | null = null;
       const dur = Number(v.plannedDuration);
-      if (ps && v.plannedDuration != null && Number.isFinite(dur) && dur > 0) {
+      // An end date that already agrees with the duration is kept as it is (e.g. one that falls on a holiday).
+      if (ps && v.plannedDuration != null && Number.isFinite(dur) && dur > 0 && !(pe && cal.countWorking(ps, pe) === dur)) {
         const calcEnd = cal.finishFrom(ps, dur);
         if (pe && calcEnd !== pe) { endFix = `End ${fmt(pe)} → ${fmt(calcEnd)} (${dur} days, Sundays counted)`; endFixed++; }
         pe = calcEnd;
