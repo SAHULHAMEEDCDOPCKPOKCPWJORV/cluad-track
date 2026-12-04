@@ -550,15 +550,17 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
   };
   // Planned end: typed freely; the duration follows once a full date is entered.
   const [endDraft, setEndDraft] = useState<string | null>(null);
+  // A project that has no Project ID is saved with the box ticked (the ID is then left empty).
+  const [noCode, setNoCode] = useState(!!project && !project.projectCode);
   const holsInRange = plannedEnd ? holidays.filter((h) => h.date >= start && h.date <= plannedEnd).length : 0;
 
   const save = async () => {
     setBusy(true);
     try {
-      if (!f.projectCode.trim()) throw new Error('Enter the Project ID (e.g. S001PR0210)');
+      if (!noCode && !f.projectCode.trim()) throw new Error('Enter the Project ID (e.g. S001PR0210), or tick "No Project ID" if this project has none');
       if (durTooShort) throw new Error('Planned duration must be at least 5 working days');
       if (actualBad) throw new Error('Actual end date is before the actual start date');
-      const payload: Record<string, unknown> = { ...f, actualStartDate: f.actualStartDate || null, actualEndDate: f.actualEndDate || null };
+      const payload: Record<string, unknown> = { ...f, projectCode: noCode ? '' : f.projectCode, actualStartDate: f.actualStartDate || null, actualEndDate: f.actualEndDate || null };
       if (project) {
         const refit = start !== project.plannedStartDate || plannedWd !== currentWd;
         if (refit && !confirm(`Re-plan all planned dates to start ${fmt(start)} and finish in ${plannedWd} working days (${fmt(plannedEnd)})? Actual dates and progress are kept.`)) return;
@@ -591,7 +593,10 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
     <fieldset disabled={readOnly} className="space-y-5">
       <div className="grid gap-4 md:grid-cols-3">
         <label className="md:col-span-2"><Lbl n={1}>Project Name *</Lbl><Input className="w-full" value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="e.g. Kamuthi 50 MW Solar Park" /></label>
-        <label><Lbl>Project ID *</Lbl><Input className="w-full font-mono uppercase" value={f.projectCode} maxLength={30} onChange={(e) => set('projectCode', e.target.value.toUpperCase().replace(/\s+/g, ''))} placeholder="e.g. S001PR0210" /></label>
+        <div>
+          <label><Lbl>Project ID {noCode ? '' : '*'}</Lbl><Input className="w-full font-mono uppercase" value={noCode ? '' : f.projectCode} maxLength={30} disabled={noCode} onChange={(e) => set('projectCode', e.target.value.toUpperCase().replace(/\s+/g, ''))} placeholder={noCode ? 'No Project ID' : 'e.g. S001PR0210'} /></label>
+          <label className="mt-1.5 flex w-fit cursor-pointer items-center gap-1.5 text-xs text-gray-400"><input type="checkbox" className="h-3.5 w-3.5 accent-emerald-500" checked={noCode} onChange={(e) => setNoCode(e.target.checked)} />No Project ID for this project</label>
+        </div>
         <label><Lbl n={2}>Capacity (MW/MWp) *</Lbl><Input className="w-full" type="number" min={0} step="0.1" value={f.capacityMw} onChange={(e) => set('capacityMw', Number(e.target.value))} /></label>
         <label><Lbl n={3}>Project Type *</Lbl><Select value={f.projectType} onChange={(e) => set('projectType', e.target.value)}>{PROJECT_TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t] ?? t}</option>)}</Select></label>
         <label><Lbl n={12}>Project Status *</Lbl><Select value={f.status} onChange={(e) => set('status', e.target.value)}>{PROJECT_STATUSES.map((s) => <option key={s}>{s}</option>)}</Select></label>

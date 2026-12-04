@@ -6,6 +6,7 @@ import { useApp } from './AppShell';
 import { Card, C, STATUS_COLORS, SERIES, tooltipStyle } from './ui';
 import { toDate, fmt } from '@/lib/calendar';
 import { SECTION_NAMES, CUSTOM_SECTION } from '@/lib/master';
+import { orderSections, sectionColorMap } from '@/lib/sectionColors';
 
 const axis = { stroke: '#64748b', fontSize: 11, tickLine: false } as const;
 const ORDER = [...SECTION_NAMES, CUSTOM_SECTION];
@@ -16,6 +17,7 @@ const mlabel = (k: string) => toDate(`${k}-01`).toLocaleDateString('en-GB', { mo
 /** Extra Gantt analytics: section durations, monthly starts/finishes, float, status mix and critical chain. */
 export function GanttInsights() {
   const { activities, model, cal } = useApp();
+  const secColors = useMemo(() => sectionColorMap(orderSections([...activities].sort((x, y) => x.sNo - y.sNo).map((a) => a.section))), [activities]);
   const m = model!;
 
   const secDur = m.sections.map((s) => ({
@@ -125,7 +127,7 @@ export function GanttInsights() {
         <div className="flex flex-wrap items-center gap-1.5">
           {chain.map((a, i) => {
             const mm = m.an.byId.get(a.activityId)!;
-            const col = SERIES[Math.max(0, ORDER.indexOf(a.section)) % SERIES.length];
+            const col = secColors.get(a.section) ?? SERIES[0];
             return (
               <span key={a.activityId} className="flex items-center gap-1.5">
                 <span title={`${a.activityName}\n${fmt(a.plannedStartDate)} → ${fmt(a.plannedEndDate)} · ${mm.status}${mm.delayDays ? ` · +${mm.delayDays}d` : ''}`}
