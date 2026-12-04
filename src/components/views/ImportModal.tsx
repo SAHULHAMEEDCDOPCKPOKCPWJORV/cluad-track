@@ -7,7 +7,7 @@ import { Donut, Legendish } from '../charts';
 import { api } from '@/lib/api';
 import { DEPARTMENTS } from '@/lib/types';
 import { MASTER_ACTIVITIES, CUSTOM_SECTION } from '@/lib/master';
-import { parseExcel, guessDept, type ParsedImport, type ImportRow } from '@/lib/excelImport';
+import { parseExcel, guessDept, isMsProjectLayout, type ParsedImport, type ImportRow } from '@/lib/excelImport';
 import { fmt, isValidIso, todayIso } from '@/lib/calendar';
 
 /** Excel import: the sheet's activities, dates, durations and progress are copied into the schedule. */
@@ -98,6 +98,7 @@ export default function ImportModal({ open, onClose }: { open: boolean; onClose:
   const apply = async () => {
     if (!parsed) return;
     const patches: Record<string, unknown>[] = [];
+    const msLayout = isMsProjectLayout(parsed.headers);
     let customN = activities.filter((a) => a.activityId.startsWith('CUS-')).length;
     const seen = new Set<string>();
     let order = 0;
@@ -126,7 +127,9 @@ export default function ImportModal({ open, onClose }: { open: boolean; onClose:
       if (v.incharge) p.incharge = v.incharge;
       if (v.delayReason) p.delayReason = v.delayReason;
       if (v.activityName) p.activityName = v.activityName;
-      if (v.section) p.section = v.section;
+      // MS Project files: sections come from their summary rows, which are coarser than the app's sections,
+      // so an activity that is already in the schedule keeps its section; only new activities take it.
+      if (v.section && !(msLayout && r.decision !== 'CUSTOM')) p.section = v.section;
       if (v.department && DEPARTMENTS.includes(String(v.department).toUpperCase() as never)) p.department = String(v.department).toUpperCase();
       else if (guessDept(v.section as string)) p.department = guessDept(v.section as string);
       // Two Excel rows that match the same master activity: keep both (the second becomes its own activity).
@@ -201,6 +204,7 @@ export default function ImportModal({ open, onClose }: { open: boolean; onClose:
                 <input type="checkbox" checked={shift} onChange={(e) => setShift(e.target.checked)} className="mt-0.5" />
                 <span><b className="text-slate-100">Move holiday dates to the next working day.</b> Leave unticked to copy every date, duration and progress % exactly as in the Excel.</span>
               </label>
+              {isMsProjectLayout(parsed.headers) && <p className="rounded-lg border border-violet-400/40 bg-violet-500/10 p-2.5 text-xs text-violet-200">MS Project layout: Baseline Start / Finish are used as the Planned dates, Start / Finish as the Actual dates. The file's Duration column is not used; durations are counted from the dates (Sundays included, holidays skipped).</p>}
               {plan.endFixed > 0 && <p className="rounded-lg border border-blue-400/40 bg-blue-500/10 p-2.5 text-xs text-blue-200">{plan.endFixed} {plan.endFixed === 1 ? 'row' : 'rows'}: the Excel end date did not match its duration with Sundays counted as working days. The start date and duration from the Excel are kept and the end date is recalculated (shown in the table).</p>}
               {plan.moved > 0 && <p className="rounded-lg border border-brand-cyan/40 bg-brand-cyan/10 p-2.5 text-xs text-cyan-200">{plan.moved} rows have dates on a holiday. They will move to the next working day (shown in the table).</p>}
               <Field label="Department for custom activities">

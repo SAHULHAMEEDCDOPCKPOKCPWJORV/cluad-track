@@ -1,7 +1,7 @@
 'use client';
 // Excel import (parse) + template download, using ExcelJS in the browser.
 import type { Activity } from './types';
-import { parseAnyDate, fmt } from './calendar';
+import { parseAnyDate, fmt, isValidIso } from './calendar';
 import { matchToMaster, type MatchResult } from './matching';
 import { SECTION_NAMES, CUSTOM_SECTION } from './master';
 import { loadXlsx } from './xlsxLoad';
@@ -21,13 +21,13 @@ const SYNONYMS: Record<ImportField, string[]> = {
   actualStartDate: ['actual start', 'act start', 'act. start'],
   actualEndDate: ['actual end', 'actual finish', 'act end', 'act finish', 'act. end'],
   progressPercent: ['progress %', '% complete', 'percent complete', '% progress', 'progress', 'completion', 'complete %', 'status %', '%'],
-  incharge: ['activity incharge', 'incharge', 'in charge', 'in-charge', 'responsible person', 'assigned to', 'person'],
+  incharge: ['activity incharge', 'incharge', 'in charge', 'in-charge', 'responsible person', 'assigned to', 'resource names', 'resource name', 'person'],
   delayReason: ['delay reason', 'reason for delay', 'delay remarks', 'reason'],
   remarks: ['remarks', 'comments', 'notes', 'comment'],
   extra: [],
 };
 // Columns that are only a row number; everything else that is not mapped is kept in Remarks.
-const IGNORE_HEADER = /^(s\.?\s*no\.?|sl\.?\s*no\.?|sr\.?\s*no\.?|#|no\.?|serial.*)$/;
+const IGNORE_HEADER = /^(s\.?\s*no\.?|sl\.?\s*no\.?|sr\.?\s*no\.?|#|no\.?|serial.*|task mode|mode|indicators|unique id|outline level|(baseline )?(estimated )?duration|dur)$/;
 
 export interface ImportRow {
   rowNo: number;
@@ -109,14 +109,40 @@ export function guessDept(section: string | null | undefined): string | null {
 
 const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[_\n\r]+/g, ' ').replace(/\s+/g, ' ').replace(/[()]/g, '').trim();
 
+/**
+ * MS Project schedules (Start, Finish, Baseline Start, Baseline Finish): the baseline is the plan, so
+ * Baseline Start / Finish -> Planned Start / End, and Start / Finish -> Actual Start / End. Their Duration
+ * column is not used: the app counts the durations from the dates (Sundays included, holidays skipped).
+ */
+export function isMsProjectLayout(headers: string[]) {
+  const bs = headers.some((h) => /^baseline\b.*\bstart\b/.test(h));
+  const bf = headers.some((h) => /^baseline\b.*\b(finish|end)\b/.test(h));
+  const hasActual = headers.some((h) => /^act(ual)?\.?\s*(start|finish|end)\b/.test(h));
+  return bs && bf && !hasActual;
+}
+
 function mapHeaders(headers: string[]) {
   const cols: Partial<Record<ImportField, number>> = {};
   const used = new Set<number>();
+  const msProject = isMsProjectLayout(headers);
+  if (msProject) {
+    const pick = (f: ImportField, re: RegExp) => {
+      const i = headers.findIndex((h, j) => !used.has(j) && re.test(h));
+      if (i >= 0) { cols[f] = i; used.add(i); }
+    };
+    pick('plannedStartDate', /^baseline\b.*\bstart\b/);
+    pick('plannedEndDate', /^baseline\b.*\b(finish|end)\b/);
+    pick('actualStartDate', /^(start|start date|scheduled start|estimated start)$/);
+    pick('actualEndDate', /^(finish|end|finish date|end date|scheduled finish|estimated finish)$/);
+    // Every duration column is left out (the app counts durations from the dates).
+    headers.forEach((h, j) => { if (/\bduration\b|^dur$/.test(h)) used.add(j); });
+  }
   // exact synonym first, then "contains"
   for (const pass of ['exact', 'contains'] as const) {
     for (const f of Object.keys(SYNONYMS) as ImportField[]) {
       if (f === 'extra') continue;
       if (cols[f] != null) continue;
+      if (msProject && (f === 'plannedDuration' || f === 'actualDuration')) continue;
       for (const syn of SYNONYMS[f]) {
         const idx = headers.findIndex((h, i) => !used.has(i) && !!h && (pass === 'exact' ? h === syn : syn.length > 2 && h.includes(syn)));
         if (idx >= 0) {
@@ -160,6 +186,7 @@ function readRows({ ws, row, cols, headers, rawHeaders }: { ws: { rowCount: numb
     if (Array.from(ws.getRow(r).values as unknown[]).some((v) => v != null && String(cellVal(v) ?? '').trim() !== '')) { total++; if (st.bold || st.filled) filledRows++; }
   }
   const useStyle = total > 0 && filledRows / total < 0.6;
+  const msLayout = isMsProjectLayout(headers);
   let curSection: string | null = null;
   for (let r = row + 1; r <= ws.rowCount; r++) {
     const raw = Array.from(ws.getRow(r).values as unknown[]).slice(1).map(cellVal);
@@ -183,7 +210,8 @@ function readRows({ ws, row, cols, headers, rawHeaders }: { ws: { rowCount: numb
       .map(([h, v]) => `${h}: ${v instanceof Date ? fmt(parseAnyDate(v)) : String(v).trim()}`).join(' | ');
     if (extra) values.extra = extra;
     if (!values.activityId && !values.activityName) continue;
-    let h = headingOf(String(values.activityId ?? ''), String(values.activityName ?? ''));
+    // MS Project summary rows are found after reading (dropMsProjectSummaries), not by their names.
+    let h = msLayout ? null : headingOf(String(values.activityId ?? ''), String(values.activityName ?? ''));
     // "SECTION 1: LAND AND SITE DEVELOPMENT (9 Activities)" with no dates or durations = a section title row.
     if (!h && !values.plannedStartDate && !values.plannedEndDate && values.plannedDuration == null) {
       const titled = numberedSection(String(values.activityName ?? values.activityId ?? ''));
@@ -211,7 +239,58 @@ function readRows({ ws, row, cols, headers, rawHeaders }: { ws: { rowCount: numb
     const match = matchToMaster({ activityId: String(values.activityId ?? ''), activityName: String(values.activityName ?? '') });
     rows.push({ rowNo: r, values, match, decision: match ? match.activityId : 'CUSTOM' });
   }
-  return rows;
+  return isMsProjectLayout(headers) ? dropMsProjectSummaries(rows) : rows;
+}
+
+/** Section for an MS Project summary row ("Land", "Site Execution", "CEIG Approvals", ...), or null. */
+function msSectionOf(name: string): string | null {
+  const t = name.toLowerCase();
+  const byWord = (re: RegExp) => SECTION_NAMES.find((n) => re.test(n.toLowerCase())) ?? null;
+  if (/^land\b/.test(t)) return byWord(/^land/);
+  if (/ceig|statutory/.test(t)) return byWord(/statutory|ceig/);
+  if (/synchron|commission/.test(t)) return byWord(/synchron/);
+  if (/discom|tangedco|nces|grid/.test(t)) return byWord(/grid/);
+  return sectionOf(name);
+}
+
+/**
+ * MS Project files list summary rows (the project, "Land", "Engineering", "Site Execution", ...) between the
+ * tasks. A summary row spans exactly from the earliest start to the latest finish of the rows below it, on both
+ * the baseline and the scheduled dates (no single row below it has its exact dates), and its name is not an
+ * exact activity name. Summary rows are not
+ * activities: they are left out, and their name gives the section of new activities below them.
+ */
+function dropMsProjectSummaries(rows: ImportRow[]): ImportRow[] {
+  const d = (r: ImportRow, k: ImportField) => (isValidIso(r.values[k]) ? (r.values[k] as string) : null);
+  const spans = (i: number, a: ImportField, b: ImportField) => {
+    const ps = d(rows[i], a), pe = d(rows[i], b);
+    if (!ps || !pe) return null;
+    const kids: ImportRow[] = [];
+    for (const q of rows.slice(i + 1)) {
+      const qs = d(q, a), qe = d(q, b);
+      if (!qs || !qe) continue;
+      if (qs < ps || qe > pe) break;
+      kids.push(q);
+    }
+    // A task followed by a twin with the same dates is not a summary: a summary is never matched by one child.
+    if (kids.length < 2 || kids.some((q) => d(q, a) === ps && d(q, b) === pe)) return false;
+    const lo = kids.map((q) => d(q, a)!).sort()[0], hi = kids.map((q) => d(q, b)!).sort().pop();
+    return lo === ps && hi === pe && kids.some((q) => d(q, a)! > ps || d(q, b)! < pe);
+  };
+  const out: ImportRow[] = [];
+  let section: string | null = null;
+  rows.forEach((r, i) => {
+    const exactName = r.match && r.match.method !== 'fuzzy';
+    const plan = spans(i, 'plannedStartDate', 'plannedEndDate');
+    const act = spans(i, 'actualStartDate', 'actualEndDate');
+    if (!exactName && plan && act !== false) {
+      section = msSectionOf(String(r.values.activityName ?? '')) ?? section;
+      return;
+    }
+    if (section) r.values.section = section;
+    out.push(r);
+  });
+  return out;
 }
 
 export async function parseExcel(file: File): Promise<ParsedImport> {
