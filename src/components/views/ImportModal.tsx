@@ -46,8 +46,9 @@ export default function ImportModal({ open, onClose }: { open: boolean; onClose:
   // Exact copy by default; optionally move holiday dates to the next working day (Sundays are working days).
   const snap = (d: unknown) => (isValidIso(d) ? (shift ? cal.nextWorking(d) : (d as string)) : null);
   const plan = useMemo(() => {
-    if (!parsed) return { rows: [] as { r: ImportRow; ps: string | null; pe: string | null; as: string | null; ae: string | null; pr: number | null; calc: boolean; moved: string[] }[], moved: 0 };
+    if (!parsed) return { rows: [] as { r: ImportRow; ps: string | null; pe: string | null; as: string | null; ae: string | null; pr: number | null; calc: boolean; moved: string[]; endFix: string | null }[], moved: 0, endFixed: 0 };
     let moved = 0;
+    let endFixed = 0;
     const rows = parsed.rows.map((r) => {
       const v = r.values;
       const m: string[] = [];
@@ -60,6 +61,16 @@ export default function ImportModal({ open, onClose }: { open: boolean; onClose:
       const ps = fix('plannedStartDate', 'Start');
       let pe = fix('plannedEndDate', 'End');
       if (ps && pe && pe < ps) pe = ps;
+      // The sheet's start date and duration are kept; the end date is worked out from them with Sundays
+      // counted as working days (only holidays skipped), the same rule as everywhere in the app.
+      // (Sheets made with Sundays off end later than this for the same duration.)
+      let endFix: string | null = null;
+      const dur = Number(v.plannedDuration);
+      if (ps && v.plannedDuration != null && Number.isFinite(dur) && dur > 0) {
+        const calcEnd = cal.finishFrom(ps, dur);
+        if (pe && calcEnd !== pe) { endFix = `End ${fmt(pe)} → ${fmt(calcEnd)} (${dur} days, Sundays counted)`; endFixed++; }
+        pe = calcEnd;
+      }
       const as = fix('actualStartDate', 'Act. start');
       let ae = fix('actualEndDate', 'Act. end');
       if (as && ae && ae < as) ae = as;
@@ -78,9 +89,9 @@ export default function ImportModal({ open, onClose }: { open: boolean; onClose:
         }
       }
       if (m.length) moved++;
-      return { r, ps, pe, as, ae, pr, calc, moved: m };
+      return { r, ps, pe, as, ae, pr, calc, moved: m, endFix };
     });
-    return { rows, moved };
+    return { rows, moved, endFixed };
   }, [parsed, cal, shift]);
 
   const apply = async () => {
@@ -97,7 +108,7 @@ export default function ImportModal({ open, onClose }: { open: boolean; onClose:
       const p: Record<string, unknown> = { sNo: ++order };
       if (ps) p.plannedStartDate = ps;
       if (pe) p.plannedEndDate = pe;
-      // Durations are copied from the sheet (recalculated only when dates were moved off holidays).
+      // Planned duration = the sheet's duration (the end date above was worked out from it).
       if (v.plannedDuration != null && (!shift || !pe)) p.plannedDuration = v.plannedDuration;
       if (v.actualDuration != null && !shift) p.actualDuration = v.actualDuration;
       if (as) p.actualStartDate = as;
@@ -189,6 +200,7 @@ export default function ImportModal({ open, onClose }: { open: boolean; onClose:
                 <input type="checkbox" checked={shift} onChange={(e) => setShift(e.target.checked)} className="mt-0.5" />
                 <span><b className="text-slate-100">Move holiday dates to the next working day.</b> Leave unticked to copy every date, duration and progress % exactly as in the Excel.</span>
               </label>
+              {plan.endFixed > 0 && <p className="rounded-lg border border-blue-400/40 bg-blue-500/10 p-2.5 text-xs text-blue-200">{plan.endFixed} {plan.endFixed === 1 ? 'row' : 'rows'}: the Excel end date did not match its duration with Sundays counted as working days. The start date and duration from the Excel are kept and the end date is recalculated (shown in the table).</p>}
               {plan.moved > 0 && <p className="rounded-lg border border-brand-cyan/40 bg-brand-cyan/10 p-2.5 text-xs text-cyan-200">{plan.moved} rows have dates on a holiday. They will move to the next working day (shown in the table).</p>}
               <Field label="Department for custom activities">
                 <Select value={customDept} onChange={(e) => setCustomDept(e.target.value)} className="w-40">{DEPARTMENTS.map((d) => <option key={d}>{d}</option>)}</Select>
@@ -207,7 +219,8 @@ export default function ImportModal({ open, onClose }: { open: boolean; onClose:
                     <td className="max-w-[240px] px-2"><div className="font-mono text-slate-400">{r.values.activityId ?? '—'}</div><div className="truncate text-slate-100">{r.values.activityName ?? ''}</div></td>
                     <td className="whitespace-nowrap px-2 font-mono text-slate-400">{fmt(plan.rows[i]?.ps)} → {fmt(plan.rows[i]?.pe)}{plan.rows[i]?.pr != null && <span className="ml-1 text-solar-gold" title={plan.rows[i]?.calc ? 'Worked out from the actual dates' : 'From the sheet'}>{plan.rows[i]?.pr}%{plan.rows[i]?.calc ? ' (calc)' : ''}</span>}
                       {plan.rows[i]?.as && <div className="text-[10px] text-cyan-300/80">Actual {fmt(plan.rows[i]?.as)} → {fmt(plan.rows[i]?.ae) || '…'}</div>}
-                      {plan.rows[i]?.moved.map((t) => <div key={t} className="text-[10px] text-cyan-300">↻ {t}</div>)}</td>
+                      {plan.rows[i]?.moved.map((t) => <div key={t} className="text-[10px] text-cyan-300">↻ {t}</div>)}
+                      {plan.rows[i]?.endFix && <div className="text-[10px] text-blue-300">↻ {plan.rows[i]?.endFix}</div>}</td>
                     <td className="px-2">{r.match ? <Badge color={r.match.method === 'id' ? C.emerald : C.cyan}>{r.match.method === 'id' ? 'ID' : `${Math.round(r.match.score * 100)}%`}</Badge> : <Badge color={C.violet}>none</Badge>}</td>
                     <td className="px-2 py-1">
                       <Select value={r.decision} onChange={(e) => setDecision(i, e.target.value)} className="py-1 text-xs">
