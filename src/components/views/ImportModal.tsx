@@ -118,7 +118,6 @@ export default function ImportModal({ open, onClose }: { open: boolean; onClose:
       // Actual dates are kept exactly as in the sheet; progress comes from the sheet or from those dates.
       if (pr != null) {
         p.progressPercent = pr;
-        if (!as && pr > 0 && ps) { const today = todayIso(); p.actualStartDate = ps <= today ? ps : today; }
         if (pr >= 100 && !ae) { const today = todayIso(); p.actualEndDate = pe && pe <= today ? pe : today; }
       }
       if (!as && !ae && (pr == null || pr === 0)) { p.actualStartDate = null; p.actualEndDate = null; }
