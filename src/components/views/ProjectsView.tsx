@@ -35,7 +35,6 @@ export default function ProjectsView({ notice }: { notice?: string } = {}) {
 
   const shown = projects.filter((p) => (!st || p.status === st) && (!ty || p.projectType === ty) && (!q || `${p.name} ${p.state} ${p.district} ${p.village}`.toLowerCase().includes(q.toLowerCase())));
   const byState = Object.entries(projects.reduce<Record<string, number>>((m, p) => ({ ...m, [p.state || '—']: (m[p.state || '—'] ?? 0) + p.capacityMw }), {})).map(([state, mw]) => ({ state, MW: mw }));
-  const statusData = PROJECT_STATUSES.map((s) => ({ name: s, value: projects.filter((p) => p.status === s).length, color: STATUS_COL[s] }));
   const tlMin = projects.length ? projects.map((p) => p.plannedStartDate).reduce((a, b) => (a < b ? a : b)) : todayIso();
   const tlMax = projects.length ? projects.map((p) => p.plannedEndDate).reduce((a, b) => (a > b ? a : b)) : todayIso();
   const span = Math.max(1, diffDays(tlMin, tlMax));
@@ -99,7 +98,7 @@ export default function ProjectsView({ notice }: { notice?: string } = {}) {
           </div>
 
           {projects.length > 0 && (
-            <div className="grid gap-2.5 md:grid-cols-3">
+            <div className="grid gap-2.5 md:grid-cols-2">
               {/* Capacity by state */}
               <div className="rounded-xl border border-white/15 p-3" style={{ background: 'rgba(2,12,20,0.62)' }}>
                 <div className="mb-2 flex items-baseline justify-between text-xs"><b style={WHITE}>Capacity by State</b><span className="font-mono" style={{ color: '#fcd34d' }}>{totalMw} MW</span></div>
@@ -110,18 +109,6 @@ export default function ProjectsView({ notice }: { notice?: string } = {}) {
                       <span className="h-2 flex-1 overflow-hidden rounded-full" style={{ background: 'rgba(255,255,255,0.1)' }}><span className="block h-full rounded-full" style={{ width: `${totalMw ? (r.MW / totalMw) * 100 : 0}%`, background: '#f59e0b' }} /></span>
                       <span className="w-12 shrink-0 text-right font-mono" style={{ color: '#fde68a' }}>{Math.round(r.MW * 100) / 100}</span>
                     </div>
-                  ))}
-                </div>
-              </div>
-              {/* Project status */}
-              <div className="rounded-xl border border-white/15 p-3" style={{ background: 'rgba(2,12,20,0.62)' }}>
-                <div className="mb-2 flex items-baseline justify-between text-xs"><b style={WHITE}>Project Status</b><span className="font-mono" style={{ color: '#d6dee8' }}>{projects.length} projects</span></div>
-                <div className="flex h-2.5 overflow-hidden rounded-full" style={{ background: 'rgba(255,255,255,0.1)' }}>
-                  {statusData.filter((d) => d.value).map((d) => <span key={d.name} style={{ width: `${(d.value / projects.length) * 100}%`, background: d.color }} title={`${d.name}: ${d.value}`} />)}
-                </div>
-                <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
-                  {statusData.map((d) => (
-                    <span key={d.name} className="flex items-center justify-between gap-2" style={{ color: '#d6dee8' }}><span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-sm" style={{ background: d.color }} />{d.name}</span><b className="font-mono" style={{ color: d.value ? '#fff' : '#7b8a9e' }}>{d.value}</b></span>
                   ))}
                 </div>
               </div>
