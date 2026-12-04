@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Activity, AuditLog, Project, SessionUser } from '@/lib/types';
 import { ACTUAL_FIELDS, isActualsOnly } from '@/lib/types';
-import { WorkCalendar, addDays, diffDays, isValidIso, todayIso } from '@/lib/calendar';
+import { WorkCalendar, addDays, diffDays, isValidIso, todayIso, fmt } from '@/lib/calendar';
 import { CUSTOM_SECTION, PO_SECTION, PO_SPAN_DAYS, templateActivities } from '@/lib/master';
 import { activityKey, analyzeProject, computeWeights, generateFromMaster, withDerivedFields } from '@/lib/schedule';
 import { getStore, HttpError } from './store';
@@ -313,11 +313,16 @@ export async function updateActivities(
     }
     // Keep planned dates consistent with duration
     if (touched.has(aid)) {
-      if (('plannedDuration' in p || 'plannedStartDate' in p) && !('plannedEndDate' in p)) {
+      // A date that was changed never moves the other date: changing the planned start keeps the planned end,
+      // changing the planned end keeps the planned start, and the duration is recounted from the two dates.
+      // Only typing a new duration moves the planned end (the start stays).
+      if ('plannedDuration' in p && !('plannedEndDate' in p)) {
         a.plannedEndDate = a.isMilestone || a.plannedDuration === 0 ? a.plannedStartDate : cal.finishFrom(a.plannedStartDate, a.plannedDuration);
-      } else if ('plannedEndDate' in p && !('plannedDuration' in p)) {
-        if (a.plannedEndDate < a.plannedStartDate) throw new HttpError(400, `${aid}: planned end is before planned start`);
-        a.plannedDuration = a.isMilestone ? 0 : cal.countWorking(a.plannedStartDate, a.plannedEndDate);
+      } else if ('plannedStartDate' in p && !('plannedEndDate' in p) && a.isMilestone) {
+        a.plannedEndDate = a.plannedStartDate;
+      }
+      if (('plannedStartDate' in p || 'plannedEndDate' in p) && isValidIso(a.plannedStartDate) && isValidIso(a.plannedEndDate) && a.plannedEndDate < a.plannedStartDate) {
+        throw new HttpError(400, `${aid}: planned end ${fmt(a.plannedEndDate)} is before planned start ${fmt(a.plannedStartDate)}. The other date is not moved automatically: change it too.`);
       }
       // Dates decide the duration: working days from start to finish, both included. Sundays count;
       // only holidays are left out. (An imported sheet's own duration number is not kept.)

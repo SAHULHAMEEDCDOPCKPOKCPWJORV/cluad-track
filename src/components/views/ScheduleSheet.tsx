@@ -30,15 +30,20 @@ function derive(cal: WorkCalendar, cur: Activity, k: string, v: unknown): Patch 
       return { plannedDuration: n, plannedEndDate: n <= 0 ? cur.plannedStartDate : cal.finishFrom(cur.plannedStartDate, n) };
     }
     case 'plannedStartDate':
+      // Only the start changes: the planned end date stays where it is and the duration is recounted.
       if (!isValidIso(v)) return { plannedStartDate: v as string };
-      return { plannedStartDate: v as string, plannedEndDate: dur <= 0 ? (v as string) : cal.finishFrom(v as string, dur) };
+      if (cur.isMilestone) return { plannedStartDate: v as string, plannedEndDate: v as string };
+      if (!isValidIso(cur.plannedEndDate) || (v as string) > cur.plannedEndDate) return { plannedStartDate: v as string }; // saving reports start after end
+      return { plannedStartDate: v as string, plannedEndDate: cur.plannedEndDate, plannedDuration: cal.countWorking(v as string, cur.plannedEndDate) };
     case 'plannedEndDate':
+      // Only the end changes: the planned start stays where it is and the duration is recounted.
       if (!isValidIso(v) || (v as string) < cur.plannedStartDate) return { plannedEndDate: v as string };
       return { plannedEndDate: v as string, plannedDuration: cur.isMilestone ? 0 : cal.countWorking(cur.plannedStartDate, v as string) };
     case 'actualDuration': {
       const n = Math.round(Number(v) || 0);
       return n > 0 && cur.actualStartDate ? { actualEndDate: cal.finishFrom(cur.actualStartDate, n) } : {};
     }
+    // Actual dates: only the date that was changed changes; the actual duration is recounted from both dates.
     case 'actualStartDate':
     case 'actualEndDate':
       return { [k]: v ? (v as string) : null };
