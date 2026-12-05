@@ -72,14 +72,15 @@ export default function ProjectsView({ notice }: { notice?: string } = {}) {
   const WHITE = { color: '#fff' } as const;
 
 
-  // Site-group rows (e.g. Sirungattur, Naranapuram, MMD), one full-width row each in the saved order; projects with no group go last.
+  // Site-group columns side by side (e.g. Sirungattur | Naranapuram | MMD | U-SOLAR), in the saved order; projects with no group go last.
   const GROUP_COLS = ['#10b981', '#3b82f6', '#f59e0b', '#a855f7', '#ec4899', '#14b8a6', '#f97316', '#6366f1'];
   const groupCols = projects.some((p) => p.siteGroup)
     ? [...groupOrder.map((name, gi) => ({ name, color: GROUP_COLS[gi % GROUP_COLS.length], items: shown.filter((p) => p.siteGroup === name) })),
        { name: '', color: '#64748b', items: shown.filter((p) => !p.siteGroup || !groupOrder.includes(p.siteGroup)) }].filter((c) => c.items.length)
     : null;
-  // One project card (used by the plain grid and by the site-group rows).
-  const card = (p: Project) => {
+  // One project card (used by the plain grid and by the site-group columns).
+  // narrow = inside a site-group column: the name gets 3 lines and the footer buttons wrap below the date.
+  const card = (p: Project, narrow = false) => {
         const s = summaries[p.id];
         const sel = current?.id === p.id;
         const hidden = p.locked && !p.unlocked;
@@ -104,7 +105,7 @@ export default function ProjectsView({ notice }: { notice?: string } = {}) {
                 <div className="flex items-center gap-3 rounded-xl p-2.5 backdrop-blur-sm" style={{ background: 'rgba(2,12,20,0.78)', border: `1px solid ${statusColor}66`, boxShadow: `inset 3px 0 0 ${statusColor}` }}>
                   <ProgressRing value={hidden ? null : prog} color={statusColor} />
                   <div className="min-w-0 flex-1">
-                    <h3 className="flex items-start gap-1.5 text-[19px] font-extrabold leading-snug" style={{ ...WHITE, textShadow: '0 1px 3px rgba(0,0,0,0.9)' }} title={p.name}>{p.locked && <Lock className="mt-1 h-4 w-4 shrink-0" style={{ color: '#fcd34d' }} aria-label="Password protected" />}<span className="line-clamp-2 break-words">{p.name}</span></h3>
+                    <h3 className={clsx('flex items-start gap-1.5 font-extrabold leading-snug', narrow ? 'text-[17px]' : 'text-[19px]')} style={{ ...WHITE, textShadow: '0 1px 3px rgba(0,0,0,0.9)' }} title={p.name}>{p.locked && <Lock className="mt-1 h-4 w-4 shrink-0" style={{ color: '#fcd34d' }} aria-label="Password protected" />}<span className={clsx(narrow ? 'line-clamp-3' : 'line-clamp-2', 'break-words')}>{p.name}</span></h3>
                     <p className="mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[13px] font-semibold" style={{ background: 'rgba(16,185,129,0.16)', color: '#ecfdf5', border: '1px solid rgba(110,231,183,0.45)' }}><MapPin className="h-3.5 w-3.5 shrink-0" style={{ color: '#6ee7b7' }} /><span className="truncate">{[p.village, p.district, p.state].filter(Boolean).join(', ') || '—'}</span></p>
                   </div>
                 </div>
@@ -143,7 +144,7 @@ export default function ProjectsView({ notice }: { notice?: string } = {}) {
                   </div>
                 </>
               )}
-              <div className="mt-4 flex items-center gap-1 border-t border-dark-700 pt-3">
+              <div className={clsx('mt-4 flex items-center gap-1 border-t border-dark-700 pt-3', narrow && 'flex-wrap')}>
                 {viewOnly ? (
                   <div className="grid w-full grid-cols-2 gap-2">
                     <button onClick={() => openProject(p.id, 'dashboard')} className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-3 py-2.5 text-sm font-bold text-white shadow-lg shadow-emerald-500/25 hover:brightness-110"><LayoutGrid className="h-4 w-4" />Dashboard</button>
@@ -151,12 +152,12 @@ export default function ProjectsView({ notice }: { notice?: string } = {}) {
                   </div>
                 ) : (
                   <>
-                    <span className="flex-1 font-mono text-[11px] text-slate-500">Modified {fmt((p.updatedAt ?? p.createdAt ?? todayIso()).slice(0, 10))}</span>
+                    <span className={clsx('font-mono text-[11px] text-slate-500', narrow ? 'w-full pb-1' : 'flex-1')}>Modified {fmt((p.updatedAt ?? p.createdAt ?? todayIso()).slice(0, 10))}</span>
                     {canSetup && <button title="Edit project setup" onClick={() => setEditing(p)} className="rounded-lg p-2 text-slate-400 hover:bg-dark-800 hover:text-white"><Pencil className="h-4 w-4" /></button>}
                     {canSetup && <button title={p.locked ? 'Change project password' : 'Set a project password'} aria-label="Project password" onClick={() => setPwFor(p)} className="rounded-lg p-2 text-slate-400 hover:bg-dark-800 hover:text-white"><KeyRound className="h-4 w-4" /></button>}
                     {canSetup && <button title="Duplicate project" disabled={busyId === p.id} onClick={() => (hidden ? toast('Open this project with its password before copying it', 'err') : setDupFor(p))} className="rounded-lg p-2 text-slate-400 hover:bg-dark-800 hover:text-white"><Copy className="h-4 w-4" /></button>}
                     {user.role === 'Admin' && <button title="Delete project" onClick={() => setDelFor(p)} className="rounded-lg p-2 text-slate-400 hover:bg-dark-800 hover:text-brand-rose"><Trash2 className="h-4 w-4" /></button>}
-                    <button onClick={() => open(p)} className="ml-1 flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-2 text-sm font-bold text-white shadow-lg shadow-emerald-500/25 hover:brightness-110">{needsPw(p) ? 'Unlock' : 'Open'}{needsPw(p) ? <Lock className="h-4 w-4" /> : <ExternalLink className="h-4 w-4" />}</button>
+                    <button onClick={() => open(p)} className="ml-auto flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-2 text-sm font-bold text-white shadow-lg shadow-emerald-500/25 hover:brightness-110">{needsPw(p) ? 'Unlock' : 'Open'}{needsPw(p) ? <Lock className="h-4 w-4" /> : <ExternalLink className="h-4 w-4" />}</button>
                   </>
                 )}
               </div>
@@ -246,20 +247,20 @@ export default function ProjectsView({ notice }: { notice?: string } = {}) {
       ) : (
         <>
           {groupCols ? (
-            <div className="flex flex-col gap-6">
+            // Columns side by side from tablet width up (each at least 265 px; a narrow screen scrolls sideways), stacked on a phone.
+            <div className="flex flex-col gap-4 md:flex-row md:items-start md:overflow-x-auto md:pb-2">
               {groupCols.map((col) => (
-                <section key={col.name || '_other'} className="min-w-0 rounded-2xl border border-dark-700 bg-dark-900/40 p-3 sm:p-4">
-                  <header className="flex items-center gap-2 rounded-xl border px-3 py-2.5" style={{ borderColor: `${col.color}66`, background: `linear-gradient(90deg, ${col.color}33, transparent)` }}>
-                    <MapPin className="h-4 w-4 shrink-0" style={{ color: col.color }} />
-                    <h3 className="min-w-0 flex-1 truncate text-base font-extrabold uppercase tracking-wide text-white">{col.name || 'Other projects'}</h3>
-                    <span className="whitespace-nowrap rounded-md bg-dark-950/70 px-2 py-0.5 font-mono text-xs font-bold text-slate-200">{col.items.length} {col.items.length === 1 ? 'project' : 'projects'} · {+col.items.reduce((m, x) => m + (Number(x.capacityMw) || 0), 0).toFixed(2)} MW</span>
+                <section key={col.name || '_other'} className="flex min-w-0 flex-col gap-4 rounded-2xl border border-dark-700 bg-dark-900/40 p-3 md:min-w-[265px] md:flex-1 md:basis-0">
+                  <header className="rounded-xl border px-3 py-2.5" style={{ borderColor: `${col.color}66`, background: `linear-gradient(90deg, ${col.color}33, transparent)` }}>
+                    <h3 className="flex items-center gap-2 break-words text-base font-extrabold uppercase tracking-wide text-white"><MapPin className="h-4 w-4 shrink-0" style={{ color: col.color }} />{col.name || 'Other projects'}</h3>
+                    <span className="mt-1.5 inline-block whitespace-nowrap rounded-md bg-dark-950/70 px-2 py-0.5 font-mono text-xs font-bold text-slate-200">{col.items.length} {col.items.length === 1 ? 'project' : 'projects'} · {+col.items.reduce((m, x) => m + (Number(x.capacityMw) || 0), 0).toFixed(2)} MW</span>
                   </header>
-                  <div className="mt-4 grid gap-6 md:grid-cols-2 2xl:grid-cols-3">{col.items.map(card)}</div>
+                  {col.items.map((p) => card(p, true))}
                 </section>
               ))}
             </div>
           ) : (
-            <div className="grid gap-6 md:grid-cols-2 2xl:grid-cols-3">{shown.map(card)}</div>
+            <div className="grid gap-6 md:grid-cols-2 2xl:grid-cols-3">{shown.map((p) => card(p))}</div>
           )}
           {!shown.length && <p className="py-6 text-center text-sm text-slate-500">No projects match these filters.</p>}
 
@@ -631,10 +632,10 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
         <label><Lbl n={2}>Capacity (MW/MWp) *</Lbl><Input className="w-full" type="number" min={0} step="0.1" value={f.capacityMw} onChange={(e) => set('capacityMw', Number(e.target.value))} /></label>
         <label><Lbl n={3}>Project Type *</Lbl><Select value={f.projectType} onChange={(e) => set('projectType', e.target.value)}>{PROJECT_TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t] ?? t}</option>)}</Select></label>
         <label><Lbl n={12}>Project Status *</Lbl><Select value={f.status} onChange={(e) => set('status', e.target.value)}>{PROJECT_STATUSES.map((s) => <option key={s}>{s}</option>)}</Select></label>
-        <label className="md:col-span-3"><Lbl>Site group (row on Project Storage)</Lbl>
+        <label className="md:col-span-3"><Lbl>Site group (column on Project Storage)</Lbl>
           <Input className="w-full md:w-1/3" list="site-groups" maxLength={60} value={f.siteGroup} onChange={(e) => set('siteGroup', e.target.value)} placeholder="e.g. Sirungattur, Naranapuram, MMD (empty = Other projects)" />
           <datalist id="site-groups">{groupOrder.map((g) => <option key={g} value={g} />)}</datalist>
-          <span className="mt-1 block text-[11px] text-slate-500">Projects with the same site group are shown together in one row. Pick an existing group or type a new one.</span>
+          <span className="mt-1 block text-[11px] text-slate-500">Projects with the same site group are shown together in one column. Pick an existing group or type a new one.</span>
         </label>
       </div>
 

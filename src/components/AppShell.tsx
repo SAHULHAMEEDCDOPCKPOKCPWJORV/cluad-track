@@ -54,7 +54,7 @@ interface Ctx {
   user: SessionUser;
   storeKind: string;
   projects: Project[];
-  /** Site groups (rows on Project Storage), top to bottom. */
+  /** Site groups (columns on Project Storage), left to right. */
   groupOrder: string[];
   summaries: Record<string, ProjectSummary>;
   project: Project | null;

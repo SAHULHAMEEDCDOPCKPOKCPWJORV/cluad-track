@@ -26,7 +26,7 @@ export interface Project {
   name: string;
   /** Company project ID, e.g. S001PR0210 (shown on screens, PDF and Excel). */
   projectCode?: string;
-  /** Site group shown as one row on the Project Storage page (e.g. Sirungattur). '' = Other projects. */
+  /** Site group shown as one column on the Project Storage page (e.g. Sirungattur). '' = Other projects. */
   siteGroup?: string;
   capacityMw: number;
   projectType: string;
