@@ -14,7 +14,7 @@ import { generateFromMaster } from '@/lib/schedule';
 import { PO_COUNT, PO_SECTION, SECTIONS, STANDARD_COUNT, templateActivities } from '@/lib/master';
 
 const STATUS_COL: Record<string, string> = { Planning: C.violet, 'In Progress': C.blue, 'On Hold': C.amber, Completed: C.emerald };
-const TYPE_LABEL: Record<string, string> = { 'Solar EPC': 'Solar EPC (Engineering, Procurement & Construction)', 'Solar IPP': 'Solar IPP (Independent Power Producer)' };
+const TYPE_LABEL: Record<string, string> = { 'Solar EPC': 'Solar EPC (Engineering, Procurement & Construction)', 'Solar IPP': 'Solar IPP (Independent Power Producer)', BESS: 'BESS (Battery Energy Storage System)', Rooftop: 'Rooftop (Rooftop Solar)' };
 
 export default function ProjectsView({ notice }: { notice?: string } = {}) {
   const { projects, summaries, user, openProject, reloadProjects, toast, project: current, cal } = useApp();

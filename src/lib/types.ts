@@ -18,7 +18,7 @@ export const USER_DEPARTMENT_NAMES: Record<string, string> = { ...DEPARTMENT_NAM
 export const STATUSES = ['Not Started', 'In Progress', 'Completed', 'Delayed', 'On Hold'] as const;
 export type ActivityStatus = (typeof STATUSES)[number];
 
-export const PROJECT_TYPES = ['Solar EPC', 'Solar IPP'] as const;
+export const PROJECT_TYPES = ['Solar EPC', 'Solar IPP', 'BESS', 'Rooftop'] as const;
 export const PROJECT_STATUSES = ['Planning', 'In Progress', 'On Hold', 'Completed'] as const;
 
 export interface Project {
