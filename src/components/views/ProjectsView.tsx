@@ -552,15 +552,20 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
   const [endDraft, setEndDraft] = useState<string | null>(null);
   // A project that has no Project ID is saved with the box ticked (the ID is then left empty).
   const [noCode, setNoCode] = useState(!!project && !project.projectCode);
+  // Other projects that already carry the typed Project ID. Using it again needs "Same Project ID as another project".
+  const sameId = noCode || !f.projectCode.trim() ? [] : projects.filter((x) => x.id !== project?.id && (x.projectCode ?? '').toUpperCase() === f.projectCode.trim().toUpperCase());
+  const codeChanged = (project?.projectCode ?? '').toUpperCase() !== f.projectCode.trim().toUpperCase();
+  const [shareCode, setShareCode] = useState(!!project?.projectCode && projects.some((x) => x.id !== project.id && (x.projectCode ?? '').toUpperCase() === (project.projectCode ?? '').toUpperCase()));
   const holsInRange = plannedEnd ? holidays.filter((h) => h.date >= start && h.date <= plannedEnd).length : 0;
 
   const save = async () => {
     setBusy(true);
     try {
       if (!noCode && !f.projectCode.trim()) throw new Error('Enter the Project ID (e.g. S001PR0210), or tick "No Project ID" if this project has none');
+      if (sameId.length && codeChanged && !shareCode) throw new Error(`Project ID ${f.projectCode} is already used by "${sameId[0].name}". Tick "Same Project ID as another project" to use it for this project too.`);
       if (durTooShort) throw new Error('Planned duration must be at least 5 working days');
       if (actualBad) throw new Error('Actual end date is before the actual start date');
-      const payload: Record<string, unknown> = { ...f, projectCode: noCode ? '' : f.projectCode, actualStartDate: f.actualStartDate || null, actualEndDate: f.actualEndDate || null };
+      const payload: Record<string, unknown> = { ...f, projectCode: noCode ? '' : f.projectCode, shareCode: !noCode && shareCode, actualStartDate: f.actualStartDate || null, actualEndDate: f.actualEndDate || null };
       if (project) {
         const refit = start !== project.plannedStartDate || plannedWd !== currentWd;
         if (refit && !confirm(`Re-plan all planned dates to start ${fmt(start)} and finish in ${plannedWd} working days (${fmt(plannedEnd)})? Actual dates and progress are kept.`)) return;
@@ -596,6 +601,8 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
         <div>
           <label><Lbl>Project ID {noCode ? '' : '*'}</Lbl><Input className="w-full font-mono uppercase" value={noCode ? '' : f.projectCode} maxLength={30} disabled={noCode} onChange={(e) => set('projectCode', e.target.value.toUpperCase().replace(/\s+/g, ''))} placeholder={noCode ? 'No Project ID' : 'e.g. S001PR0210'} /></label>
           <label className="mt-1.5 flex w-fit cursor-pointer items-center gap-1.5 text-xs text-gray-400"><input type="checkbox" className="h-3.5 w-3.5 accent-emerald-500" checked={noCode} onChange={(e) => setNoCode(e.target.checked)} />No Project ID for this project</label>
+          {!noCode && <label className="mt-1 flex w-fit cursor-pointer items-center gap-1.5 text-xs text-gray-400"><input type="checkbox" className="h-3.5 w-3.5 accent-emerald-500" checked={shareCode} onChange={(e) => setShareCode(e.target.checked)} />Same Project ID as another project</label>}
+          {sameId.length > 0 && <p className={clsx('mt-1 text-[11px]', shareCode ? 'text-emerald-300' : 'text-amber-300')}>{shareCode ? 'Shared with' : 'Already used by'}: {sameId.map((x) => x.name).join(', ')}{shareCode ? '' : '. Tick the box above to use it here too.'}</p>}
         </div>
         <label><Lbl n={2}>Capacity (MW/MWp) *</Lbl><Input className="w-full" type="number" min={0} step="0.1" value={f.capacityMw} onChange={(e) => set('capacityMw', Number(e.target.value))} /></label>
         <label><Lbl n={3}>Project Type *</Lbl><Select value={f.projectType} onChange={(e) => set('projectType', e.target.value)}>{PROJECT_TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t] ?? t}</option>)}</Select></label>

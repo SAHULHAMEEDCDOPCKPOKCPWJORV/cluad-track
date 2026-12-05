@@ -15,11 +15,16 @@ export async function calendar() {
 
 const str = (v: unknown, max = 300) => (v == null ? '' : String(v).slice(0, max).trim());
 
-/** A Project ID may be used by one project only. */
-export async function assertCodeFree(p: Project) {
+/**
+ * A Project ID belongs to one project, unless the user ticks "Same Project ID as another project" (shareCode):
+ * then several projects may carry the same ID. Keeping an unchanged ID on an edit is always allowed.
+ */
+export async function assertCodeFree(p: Project, opts: { shareCode?: unknown; prevCode?: string } = {}) {
   if (!p.projectCode) return;
+  if (opts.prevCode != null && opts.prevCode.toUpperCase() === p.projectCode) return;
+  if (opts.shareCode === true || opts.shareCode === 'true') return;
   const other = (await getStore().listProjects()).find((x) => x.id !== p.id && (x.projectCode ?? '').toUpperCase() === p.projectCode);
-  if (other) throw new HttpError(409, `Project ID ${p.projectCode} is already used by "${other.name}"`);
+  if (other) throw new HttpError(409, `Project ID ${p.projectCode} is already used by "${other.name}". Tick "Same Project ID as another project" to use it for this project too.`);
 }
 
 export function sanitizeProjectInput(b: Record<string, unknown>, prev?: Project): Project {
@@ -103,7 +108,7 @@ export async function refitProject(u: SessionUser, projectId: string, input: Rec
 export async function createProject(u: SessionUser, input: Record<string, unknown>) {
   const store = getStore();
   const p = sanitizeProjectInput(input);
-  await assertCodeFree(p);
+  await assertCodeFree(p, { shareCode: input.shareCode });
   const cal = await calendar();
   const includePo = input.includePo === true || input.includePo === 'true';
   let acts = generateFromMaster(p.id, p.plannedStartDate, cal, u.email, includePo);

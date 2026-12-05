@@ -25,7 +25,7 @@ export const PATCH = handler(async (req: Request, ctx: Ctx) => {
   if (!prev) throw new HttpError(404, 'Project not found');
   const input = await body<Record<string, unknown>>(req);
   const next = sanitizeProjectInput(input, prev);
-  await assertCodeFree(next);
+  await assertCodeFree(next, { shareCode: input.shareCode, prevCode: prev.projectCode ?? '' });
   const changed = (Object.keys(next) as (keyof typeof next)[]).filter((k) => k !== 'updatedAt' && String(next[k] ?? '') !== String(prev[k] ?? ''));
   if (changed.length) {
     await store.saveProject(next);
