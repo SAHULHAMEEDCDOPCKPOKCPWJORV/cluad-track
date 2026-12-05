@@ -1,7 +1,7 @@
 // Site groups for the Project Storage page: projects at the same site (e.g. Sirungattur, Naranapuram, MMD)
-// are shown together in one column. Stored in the settings table, key "project.groups":
+// are shown together in one row. Stored in the settings table, key "project.groups":
 //   { order: ["Sirungattur", "Naranapuram", "MMD"], byProject: { [projectId]: "Sirungattur" } }
-// `order` is the left-to-right order of the columns; a new group is added at the end.
+// `order` is the top-to-bottom order of the rows; a new group is added at the end.
 import type { Project } from '@/lib/types';
 import { getSetting, setSetting } from './db';
 import { TtlCache } from './resilience';

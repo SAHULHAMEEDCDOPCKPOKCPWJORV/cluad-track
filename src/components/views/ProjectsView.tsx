@@ -72,13 +72,13 @@ export default function ProjectsView({ notice }: { notice?: string } = {}) {
   const WHITE = { color: '#fff' } as const;
 
 
-  // Site-group columns (e.g. Sirungattur | Naranapuram | MMD), in the saved order; projects with no group go last.
+  // Site-group rows (e.g. Sirungattur, Naranapuram, MMD), one full-width row each in the saved order; projects with no group go last.
   const GROUP_COLS = ['#10b981', '#3b82f6', '#f59e0b', '#a855f7', '#ec4899', '#14b8a6', '#f97316', '#6366f1'];
   const groupCols = projects.some((p) => p.siteGroup)
     ? [...groupOrder.map((name, gi) => ({ name, color: GROUP_COLS[gi % GROUP_COLS.length], items: shown.filter((p) => p.siteGroup === name) })),
        { name: '', color: '#64748b', items: shown.filter((p) => !p.siteGroup || !groupOrder.includes(p.siteGroup)) }].filter((c) => c.items.length)
     : null;
-  // One project card (used by the plain grid and by the site-group columns).
+  // One project card (used by the plain grid and by the site-group rows).
   const card = (p: Project) => {
         const s = summaries[p.id];
         const sel = current?.id === p.id;
@@ -246,15 +246,15 @@ export default function ProjectsView({ notice }: { notice?: string } = {}) {
       ) : (
         <>
           {groupCols ? (
-            <div className="grid items-start gap-6 md:grid-cols-2 2xl:grid-cols-3">
+            <div className="flex flex-col gap-6">
               {groupCols.map((col) => (
-                <section key={col.name || '_other'} className="flex min-w-0 flex-col gap-4 rounded-2xl border border-dark-700 bg-dark-900/40 p-3">
+                <section key={col.name || '_other'} className="min-w-0 rounded-2xl border border-dark-700 bg-dark-900/40 p-3 sm:p-4">
                   <header className="flex items-center gap-2 rounded-xl border px-3 py-2.5" style={{ borderColor: `${col.color}66`, background: `linear-gradient(90deg, ${col.color}33, transparent)` }}>
                     <MapPin className="h-4 w-4 shrink-0" style={{ color: col.color }} />
                     <h3 className="min-w-0 flex-1 truncate text-base font-extrabold uppercase tracking-wide text-white">{col.name || 'Other projects'}</h3>
                     <span className="whitespace-nowrap rounded-md bg-dark-950/70 px-2 py-0.5 font-mono text-xs font-bold text-slate-200">{col.items.length} {col.items.length === 1 ? 'project' : 'projects'} · {+col.items.reduce((m, x) => m + (Number(x.capacityMw) || 0), 0).toFixed(2)} MW</span>
                   </header>
-                  {col.items.map(card)}
+                  <div className="mt-4 grid gap-6 md:grid-cols-2 2xl:grid-cols-3">{col.items.map(card)}</div>
                 </section>
               ))}
             </div>
@@ -631,10 +631,10 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
         <label><Lbl n={2}>Capacity (MW/MWp) *</Lbl><Input className="w-full" type="number" min={0} step="0.1" value={f.capacityMw} onChange={(e) => set('capacityMw', Number(e.target.value))} /></label>
         <label><Lbl n={3}>Project Type *</Lbl><Select value={f.projectType} onChange={(e) => set('projectType', e.target.value)}>{PROJECT_TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t] ?? t}</option>)}</Select></label>
         <label><Lbl n={12}>Project Status *</Lbl><Select value={f.status} onChange={(e) => set('status', e.target.value)}>{PROJECT_STATUSES.map((s) => <option key={s}>{s}</option>)}</Select></label>
-        <label className="md:col-span-3"><Lbl>Site group (column on Project Storage)</Lbl>
+        <label className="md:col-span-3"><Lbl>Site group (row on Project Storage)</Lbl>
           <Input className="w-full md:w-1/3" list="site-groups" maxLength={60} value={f.siteGroup} onChange={(e) => set('siteGroup', e.target.value)} placeholder="e.g. Sirungattur, Naranapuram, MMD (empty = Other projects)" />
           <datalist id="site-groups">{groupOrder.map((g) => <option key={g} value={g} />)}</datalist>
-          <span className="mt-1 block text-[11px] text-slate-500">Projects with the same site group are shown together in one column. Pick an existing group or type a new one.</span>
+          <span className="mt-1 block text-[11px] text-slate-500">Projects with the same site group are shown together in one row. Pick an existing group or type a new one.</span>
         </label>
       </div>
 
