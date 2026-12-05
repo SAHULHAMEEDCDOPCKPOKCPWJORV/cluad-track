@@ -17,7 +17,7 @@ const STATUS_COL: Record<string, string> = { Planning: C.violet, 'In Progress': 
 const TYPE_LABEL: Record<string, string> = { 'Solar EPC': 'Solar EPC (Engineering, Procurement & Construction)', 'Solar IPP': 'Solar IPP (Independent Power Producer)', BESS: 'BESS (Battery Energy Storage System)', Rooftop: 'Rooftop (Rooftop Solar)' };
 
 export default function ProjectsView({ notice }: { notice?: string } = {}) {
-  const { projects, summaries, user, openProject, reloadProjects, toast, project: current, cal } = useApp();
+  const { projects, groupOrder, summaries, user, openProject, reloadProjects, toast, project: current, cal } = useApp();
   const [editing, setEditing] = useState<Project | null | 'new'>(null);
   const [q, setQ] = useState('');
   const [st, setSt] = useState('');
@@ -70,6 +70,100 @@ export default function ProjectsView({ notice }: { notice?: string } = {}) {
   const avgProg = openSums.length ? Math.round((openSums.reduce((a, b) => a + b, 0) / openSums.length) * 10) / 10 : 0;
   const active = projects.filter((p) => p.status === 'In Progress').length;
   const WHITE = { color: '#fff' } as const;
+
+
+  // Site-group columns (e.g. Sirungattur | Naranapuram | MMD), in the saved order; projects with no group go last.
+  const GROUP_COLS = ['#10b981', '#3b82f6', '#f59e0b', '#a855f7', '#ec4899', '#14b8a6', '#f97316', '#6366f1'];
+  const groupCols = projects.some((p) => p.siteGroup)
+    ? [...groupOrder.map((name, gi) => ({ name, color: GROUP_COLS[gi % GROUP_COLS.length], items: shown.filter((p) => p.siteGroup === name) })),
+       { name: '', color: '#64748b', items: shown.filter((p) => !p.siteGroup || !groupOrder.includes(p.siteGroup)) }].filter((c) => c.items.length)
+    : null;
+  // One project card (used by the plain grid and by the site-group columns).
+  const card = (p: Project) => {
+        const s = summaries[p.id];
+        const sel = current?.id === p.id;
+        const hidden = p.locked && !p.unlocked;
+        const prog = Math.round((s?.progress ?? 0) * 10) / 10;
+        const statusColor = STATUS_COL[p.status] ?? C.emerald;
+        return (
+          <div key={p.id} className={clsx('group flex flex-col overflow-hidden rounded-2xl border bg-dark-900/90 shadow-xl shadow-black/30 backdrop-blur-md transition duration-200 hover:-translate-y-1', sel ? 'border-brand-emerald shadow-[0_0_28px_-6px_rgba(16,185,129,0.55)]' : 'border-dark-700 hover:border-brand-emerald/50')}>
+            {/* photo strip */}
+            <div className="login-hero relative shrink-0 overflow-hidden" style={{ minHeight: 168 }}>
+              <img src="/solar-farm.jpg" alt="" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+              {/* strong dark wash so the text always reads clearly over the photo */}
+              <div className="absolute inset-0" style={{ background: `linear-gradient(180deg, rgba(2,12,20,0.35) 0%, rgba(2,12,20,0.7) 45%, rgba(2,12,20,0.94) 100%), linear-gradient(90deg, ${statusColor}40, transparent 65%)` }} />
+              <div className="relative flex h-full flex-col justify-between gap-3 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span className="rounded-md px-2.5 py-1 font-mono text-xs font-bold shadow-md" style={{ background: '#0b1220', color: '#f8fafc', border: '1px solid rgba(255,255,255,0.28)' }}>{p.projectType}</span>
+                    {p.projectCode && <span className="flex items-center gap-1 rounded-md px-2.5 py-1 font-mono text-xs font-extrabold tracking-wide shadow-md" style={{ background: '#059669', color: '#ffffff', border: '1px solid #6ee7b7', boxShadow: '0 0 12px rgba(16,185,129,0.55)' }} title="Project ID"><Tag className="h-3.5 w-3.5" />ID {p.projectCode}</span>}
+                  </span>
+                  <span className="flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold shadow-md" style={{ background: statusColor, color: '#ffffff', border: '1px solid rgba(255,255,255,0.45)', boxShadow: `0 0 12px ${statusColor}88` }}><span className="h-2 w-2 rounded-full" style={{ background: '#ffffff' }} />{p.status}</span>
+                </div>
+                {/* highlighted name panel */}
+                <div className="flex items-center gap-3 rounded-xl p-2.5 backdrop-blur-sm" style={{ background: 'rgba(2,12,20,0.78)', border: `1px solid ${statusColor}66`, boxShadow: `inset 3px 0 0 ${statusColor}` }}>
+                  <ProgressRing value={hidden ? null : prog} color={statusColor} />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="flex items-start gap-1.5 text-[19px] font-extrabold leading-snug" style={{ ...WHITE, textShadow: '0 1px 3px rgba(0,0,0,0.9)' }} title={p.name}>{p.locked && <Lock className="mt-1 h-4 w-4 shrink-0" style={{ color: '#fcd34d' }} aria-label="Password protected" />}<span className="line-clamp-2 break-words">{p.name}</span></h3>
+                    <p className="mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[13px] font-semibold" style={{ background: 'rgba(16,185,129,0.16)', color: '#ecfdf5', border: '1px solid rgba(110,231,183,0.45)' }}><MapPin className="h-3.5 w-3.5 shrink-0" style={{ color: '#6ee7b7' }} /><span className="truncate">{[p.village, p.district, p.state].filter(Boolean).join(', ') || '—'}</span></p>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="flex flex-1 flex-col p-4">
+              {hidden ? (
+                <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-dark-600 bg-dark-950/50 p-6 text-center">
+                  <Lock className="h-7 w-7 text-solar-gold" />
+                  <div className="mt-2 text-sm font-semibold text-white">Password protected</div>
+                  <div className="mt-1 text-xs text-slate-400">Unlock the project with its password to see the schedule and progress.</div>
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {[
+                      { l: 'Planned Start', v: fmt(p.plannedStartDate), icon: <CalendarDays className="h-3.5 w-3.5 text-brand-cyan" />, c: 'text-cyan-300' },
+                      { l: 'Planned Finish', v: fmt(p.plannedEndDate), icon: <CalendarDays className="h-3.5 w-3.5 text-solar-amber" />, c: 'text-solar-gold' },
+                      { l: 'Capacity', v: `${p.capacityMw} MWp`, icon: <Zap className="h-3.5 w-3.5 text-solar-amber" />, c: 'text-solar-gold' },
+                      { l: 'Duration', v: `${cal.countWorking(p.plannedStartDate, p.plannedEndDate)} Days`, icon: <Clock className="h-3.5 w-3.5 text-brand-emerald" />, c: 'text-slate-100' },
+                    ].map((t) => (
+                      <div key={t.l} className="rounded-xl border border-dark-700 bg-dark-950/60 px-3 py-2.5">
+                        <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">{t.icon}{t.l}</div>
+                        <div className={clsx('mt-1 font-mono text-sm font-bold', t.c)}>{t.v}</div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="flex items-center gap-1 rounded-md border border-violet-400/30 bg-violet-500/10 px-2 py-1 font-semibold text-violet-300"><Layers className="h-3.5 w-3.5" />{s?.activities ?? 0} Activities</span>
+                    <span className="rounded-md border border-emerald-400/30 bg-emerald-500/10 px-2 py-1 font-semibold text-emerald-300">{s?.completed ?? 0} Done</span>
+                    <span className="rounded-md border border-rose-400/30 bg-rose-500/10 px-2 py-1 font-semibold text-rose-300">{s?.delayed ?? 0} Delayed</span>
+                  </div>
+                  <div className="mt-3">
+                    <div className="flex items-center justify-between text-xs"><span className="flex items-center gap-1.5 font-semibold text-slate-300"><TrendingUp className="h-3.5 w-3.5 text-brand-emerald" />Physical Progress</span><span className="font-mono font-bold text-emerald-300">{prog}%</span></div>
+                    <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-dark-700"><div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-400" style={{ width: `${Math.min(100, prog)}%` }} /></div>
+                  </div>
+                </>
+              )}
+              <div className="mt-4 flex items-center gap-1 border-t border-dark-700 pt-3">
+                {viewOnly ? (
+                  <div className="grid w-full grid-cols-2 gap-2">
+                    <button onClick={() => openProject(p.id, 'dashboard')} className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-3 py-2.5 text-sm font-bold text-white shadow-lg shadow-emerald-500/25 hover:brightness-110"><LayoutGrid className="h-4 w-4" />Dashboard</button>
+                    <button onClick={() => openProject(p.id, 'schedule')} className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-500 to-cyan-500 px-3 py-2.5 text-sm font-bold text-white shadow-lg shadow-blue-500/25 hover:brightness-110"><FileSpreadsheet className="h-4 w-4" />Master Schedule</button>
+                  </div>
+                ) : (
+                  <>
+                    <span className="flex-1 font-mono text-[11px] text-slate-500">Modified {fmt((p.updatedAt ?? p.createdAt ?? todayIso()).slice(0, 10))}</span>
+                    {canSetup && <button title="Edit project setup" onClick={() => setEditing(p)} className="rounded-lg p-2 text-slate-400 hover:bg-dark-800 hover:text-white"><Pencil className="h-4 w-4" /></button>}
+                    {canSetup && <button title={p.locked ? 'Change project password' : 'Set a project password'} aria-label="Project password" onClick={() => setPwFor(p)} className="rounded-lg p-2 text-slate-400 hover:bg-dark-800 hover:text-white"><KeyRound className="h-4 w-4" /></button>}
+                    {canSetup && <button title="Duplicate project" disabled={busyId === p.id} onClick={() => (hidden ? toast('Open this project with its password before copying it', 'err') : setDupFor(p))} className="rounded-lg p-2 text-slate-400 hover:bg-dark-800 hover:text-white"><Copy className="h-4 w-4" /></button>}
+                    {user.role === 'Admin' && <button title="Delete project" onClick={() => setDelFor(p)} className="rounded-lg p-2 text-slate-400 hover:bg-dark-800 hover:text-brand-rose"><Trash2 className="h-4 w-4" /></button>}
+                    <button onClick={() => open(p)} className="ml-1 flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-2 text-sm font-bold text-white shadow-lg shadow-emerald-500/25 hover:brightness-110">{needsPw(p) ? 'Unlock' : 'Open'}{needsPw(p) ? <Lock className="h-4 w-4" /> : <ExternalLink className="h-4 w-4" />}</button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+  };
 
   return (
     <div className="relative space-y-6">
@@ -151,93 +245,22 @@ export default function ProjectsView({ notice }: { notice?: string } = {}) {
         <Empty icon={<FolderOpen className="h-10 w-10" />} title="No projects yet" text={`Create a project and SWELECT generates the full ${STANDARD_COUNT}-activity schedule on the working calendar.`} action={canCreate && <Button onClick={() => setEditing('new')}><Plus className="h-4 w-4" />Create New Project</Button>} />
       ) : (
         <>
-          <div className="grid gap-6 md:grid-cols-2 2xl:grid-cols-3">
-            {shown.map((p) => {
-              const s = summaries[p.id];
-              const sel = current?.id === p.id;
-              const hidden = p.locked && !p.unlocked;
-              const prog = Math.round((s?.progress ?? 0) * 10) / 10;
-              const statusColor = STATUS_COL[p.status] ?? C.emerald;
-              return (
-                <div key={p.id} className={clsx('group flex flex-col overflow-hidden rounded-2xl border bg-dark-900/90 shadow-xl shadow-black/30 backdrop-blur-md transition duration-200 hover:-translate-y-1', sel ? 'border-brand-emerald shadow-[0_0_28px_-6px_rgba(16,185,129,0.55)]' : 'border-dark-700 hover:border-brand-emerald/50')}>
-                  {/* photo strip */}
-                  <div className="login-hero relative shrink-0 overflow-hidden" style={{ minHeight: 168 }}>
-                    <img src="/solar-farm.jpg" alt="" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" />
-                    {/* strong dark wash so the text always reads clearly over the photo */}
-                    <div className="absolute inset-0" style={{ background: `linear-gradient(180deg, rgba(2,12,20,0.35) 0%, rgba(2,12,20,0.7) 45%, rgba(2,12,20,0.94) 100%), linear-gradient(90deg, ${statusColor}40, transparent 65%)` }} />
-                    <div className="relative flex h-full flex-col justify-between gap-3 p-3.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded-md px-2.5 py-1 font-mono text-xs font-bold shadow-md" style={{ background: '#0b1220', color: '#f8fafc', border: '1px solid rgba(255,255,255,0.28)' }}>{p.projectType}</span>
-                          {p.projectCode && <span className="flex items-center gap-1 rounded-md px-2.5 py-1 font-mono text-xs font-extrabold tracking-wide shadow-md" style={{ background: '#059669', color: '#ffffff', border: '1px solid #6ee7b7', boxShadow: '0 0 12px rgba(16,185,129,0.55)' }} title="Project ID"><Tag className="h-3.5 w-3.5" />ID {p.projectCode}</span>}
-                        </span>
-                        <span className="flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold shadow-md" style={{ background: statusColor, color: '#ffffff', border: '1px solid rgba(255,255,255,0.45)', boxShadow: `0 0 12px ${statusColor}88` }}><span className="h-2 w-2 rounded-full" style={{ background: '#ffffff' }} />{p.status}</span>
-                      </div>
-                      {/* highlighted name panel */}
-                      <div className="flex items-center gap-3 rounded-xl p-2.5 backdrop-blur-sm" style={{ background: 'rgba(2,12,20,0.78)', border: `1px solid ${statusColor}66`, boxShadow: `inset 3px 0 0 ${statusColor}` }}>
-                        <ProgressRing value={hidden ? null : prog} color={statusColor} />
-                        <div className="min-w-0 flex-1">
-                          <h3 className="flex items-start gap-1.5 text-[19px] font-extrabold leading-snug" style={{ ...WHITE, textShadow: '0 1px 3px rgba(0,0,0,0.9)' }} title={p.name}>{p.locked && <Lock className="mt-1 h-4 w-4 shrink-0" style={{ color: '#fcd34d' }} aria-label="Password protected" />}<span className="line-clamp-2 break-words">{p.name}</span></h3>
-                          <p className="mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[13px] font-semibold" style={{ background: 'rgba(16,185,129,0.16)', color: '#ecfdf5', border: '1px solid rgba(110,231,183,0.45)' }}><MapPin className="h-3.5 w-3.5 shrink-0" style={{ color: '#6ee7b7' }} /><span className="truncate">{[p.village, p.district, p.state].filter(Boolean).join(', ') || '—'}</span></p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex flex-1 flex-col p-4">
-                    {hidden ? (
-                      <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-dark-600 bg-dark-950/50 p-6 text-center">
-                        <Lock className="h-7 w-7 text-solar-gold" />
-                        <div className="mt-2 text-sm font-semibold text-white">Password protected</div>
-                        <div className="mt-1 text-xs text-slate-400">Unlock the project with its password to see the schedule and progress.</div>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="grid grid-cols-2 gap-2.5">
-                          {[
-                            { l: 'Planned Start', v: fmt(p.plannedStartDate), icon: <CalendarDays className="h-3.5 w-3.5 text-brand-cyan" />, c: 'text-cyan-300' },
-                            { l: 'Planned Finish', v: fmt(p.plannedEndDate), icon: <CalendarDays className="h-3.5 w-3.5 text-solar-amber" />, c: 'text-solar-gold' },
-                            { l: 'Capacity', v: `${p.capacityMw} MWp`, icon: <Zap className="h-3.5 w-3.5 text-solar-amber" />, c: 'text-solar-gold' },
-                            { l: 'Duration', v: `${cal.countWorking(p.plannedStartDate, p.plannedEndDate)} Days`, icon: <Clock className="h-3.5 w-3.5 text-brand-emerald" />, c: 'text-slate-100' },
-                          ].map((t) => (
-                            <div key={t.l} className="rounded-xl border border-dark-700 bg-dark-950/60 px-3 py-2.5">
-                              <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">{t.icon}{t.l}</div>
-                              <div className={clsx('mt-1 font-mono text-sm font-bold', t.c)}>{t.v}</div>
-                            </div>
-                          ))}
-                        </div>
-                        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
-                          <span className="flex items-center gap-1 rounded-md border border-violet-400/30 bg-violet-500/10 px-2 py-1 font-semibold text-violet-300"><Layers className="h-3.5 w-3.5" />{s?.activities ?? 0} Activities</span>
-                          <span className="rounded-md border border-emerald-400/30 bg-emerald-500/10 px-2 py-1 font-semibold text-emerald-300">{s?.completed ?? 0} Done</span>
-                          <span className="rounded-md border border-rose-400/30 bg-rose-500/10 px-2 py-1 font-semibold text-rose-300">{s?.delayed ?? 0} Delayed</span>
-                        </div>
-                        <div className="mt-3">
-                          <div className="flex items-center justify-between text-xs"><span className="flex items-center gap-1.5 font-semibold text-slate-300"><TrendingUp className="h-3.5 w-3.5 text-brand-emerald" />Physical Progress</span><span className="font-mono font-bold text-emerald-300">{prog}%</span></div>
-                          <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-dark-700"><div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-400" style={{ width: `${Math.min(100, prog)}%` }} /></div>
-                        </div>
-                      </>
-                    )}
-                    <div className="mt-4 flex items-center gap-1 border-t border-dark-700 pt-3">
-                      {viewOnly ? (
-                        <div className="grid w-full grid-cols-2 gap-2">
-                          <button onClick={() => openProject(p.id, 'dashboard')} className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-3 py-2.5 text-sm font-bold text-white shadow-lg shadow-emerald-500/25 hover:brightness-110"><LayoutGrid className="h-4 w-4" />Dashboard</button>
-                          <button onClick={() => openProject(p.id, 'schedule')} className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-500 to-cyan-500 px-3 py-2.5 text-sm font-bold text-white shadow-lg shadow-blue-500/25 hover:brightness-110"><FileSpreadsheet className="h-4 w-4" />Master Schedule</button>
-                        </div>
-                      ) : (
-                        <>
-                          <span className="flex-1 font-mono text-[11px] text-slate-500">Modified {fmt((p.updatedAt ?? p.createdAt ?? todayIso()).slice(0, 10))}</span>
-                          {canSetup && <button title="Edit project setup" onClick={() => setEditing(p)} className="rounded-lg p-2 text-slate-400 hover:bg-dark-800 hover:text-white"><Pencil className="h-4 w-4" /></button>}
-                          {canSetup && <button title={p.locked ? 'Change project password' : 'Set a project password'} aria-label="Project password" onClick={() => setPwFor(p)} className="rounded-lg p-2 text-slate-400 hover:bg-dark-800 hover:text-white"><KeyRound className="h-4 w-4" /></button>}
-                          {canSetup && <button title="Duplicate project" disabled={busyId === p.id} onClick={() => (hidden ? toast('Open this project with its password before copying it', 'err') : setDupFor(p))} className="rounded-lg p-2 text-slate-400 hover:bg-dark-800 hover:text-white"><Copy className="h-4 w-4" /></button>}
-                          {user.role === 'Admin' && <button title="Delete project" onClick={() => setDelFor(p)} className="rounded-lg p-2 text-slate-400 hover:bg-dark-800 hover:text-brand-rose"><Trash2 className="h-4 w-4" /></button>}
-                          <button onClick={() => open(p)} className="ml-1 flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-2 text-sm font-bold text-white shadow-lg shadow-emerald-500/25 hover:brightness-110">{needsPw(p) ? 'Unlock' : 'Open'}{needsPw(p) ? <Lock className="h-4 w-4" /> : <ExternalLink className="h-4 w-4" />}</button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          {groupCols ? (
+            <div className="grid items-start gap-6 md:grid-cols-2 2xl:grid-cols-3">
+              {groupCols.map((col) => (
+                <section key={col.name || '_other'} className="flex min-w-0 flex-col gap-4 rounded-2xl border border-dark-700 bg-dark-900/40 p-3">
+                  <header className="flex items-center gap-2 rounded-xl border px-3 py-2.5" style={{ borderColor: `${col.color}66`, background: `linear-gradient(90deg, ${col.color}33, transparent)` }}>
+                    <MapPin className="h-4 w-4 shrink-0" style={{ color: col.color }} />
+                    <h3 className="min-w-0 flex-1 truncate text-base font-extrabold uppercase tracking-wide text-white">{col.name || 'Other projects'}</h3>
+                    <span className="whitespace-nowrap rounded-md bg-dark-950/70 px-2 py-0.5 font-mono text-xs font-bold text-slate-200">{col.items.length} {col.items.length === 1 ? 'project' : 'projects'} · {+col.items.reduce((m, x) => m + (Number(x.capacityMw) || 0), 0).toFixed(2)} MW</span>
+                  </header>
+                  {col.items.map(card)}
+                </section>
+              ))}
+            </div>
+          ) : (
+            <div className="grid gap-6 md:grid-cols-2 2xl:grid-cols-3">{shown.map(card)}</div>
+          )}
           {!shown.length && <p className="py-6 text-center text-sm text-slate-500">No projects match these filters.</p>}
 
         </>
@@ -475,10 +498,11 @@ function SectionPlan({ poOn, busy, existing, counts, onToggle }: { poOn: boolean
 }
 
 function SetupForm({ project, onDone }: { project: Project | null; onDone: () => void }) {
-  const { cal, holidays, projects, reloadProjects, openProject, toast, reloadProject, user, activities } = useApp();
+  const { cal, holidays, projects, groupOrder, reloadProjects, openProject, toast, reloadProject, user, activities } = useApp();
   const [f, setF] = useState({
     name: project?.name ?? '',
     projectCode: project?.projectCode ?? '',
+    siteGroup: project?.siteGroup ?? '',
     capacityMw: project?.capacityMw ?? 50,
     projectType: project?.projectType ?? 'Solar EPC',
     status: project?.status ?? 'In Progress',
@@ -607,6 +631,11 @@ function SetupForm({ project, onDone }: { project: Project | null; onDone: () =>
         <label><Lbl n={2}>Capacity (MW/MWp) *</Lbl><Input className="w-full" type="number" min={0} step="0.1" value={f.capacityMw} onChange={(e) => set('capacityMw', Number(e.target.value))} /></label>
         <label><Lbl n={3}>Project Type *</Lbl><Select value={f.projectType} onChange={(e) => set('projectType', e.target.value)}>{PROJECT_TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t] ?? t}</option>)}</Select></label>
         <label><Lbl n={12}>Project Status *</Lbl><Select value={f.status} onChange={(e) => set('status', e.target.value)}>{PROJECT_STATUSES.map((s) => <option key={s}>{s}</option>)}</Select></label>
+        <label className="md:col-span-3"><Lbl>Site group (column on Project Storage)</Lbl>
+          <Input className="w-full md:w-1/3" list="site-groups" maxLength={60} value={f.siteGroup} onChange={(e) => set('siteGroup', e.target.value)} placeholder="e.g. Sirungattur, Naranapuram, MMD (empty = Other projects)" />
+          <datalist id="site-groups">{groupOrder.map((g) => <option key={g} value={g} />)}</datalist>
+          <span className="mt-1 block text-[11px] text-slate-500">Projects with the same site group are shown together in one column. Pick an existing group or type a new one.</span>
+        </label>
       </div>
 
       <div className="rounded-xl border border-dark-700 bg-dark-950/50 p-4">

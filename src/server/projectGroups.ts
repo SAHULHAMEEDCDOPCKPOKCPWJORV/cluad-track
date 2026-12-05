@@ -1,0 +1,50 @@
+// Site groups for the Project Storage page: projects at the same site (e.g. Sirungattur, Naranapuram, MMD)
+// are shown together in one column. Stored in the settings table, key "project.groups":
+//   { order: ["Sirungattur", "Naranapuram", "MMD"], byProject: { [projectId]: "Sirungattur" } }
+// `order` is the left-to-right order of the columns; a new group is added at the end.
+import type { Project } from '@/lib/types';
+import { getSetting, setSetting } from './db';
+import { TtlCache } from './resilience';
+import { HttpError } from './store';
+
+export interface ProjectGroups { order: string[]; byProject: Record<string, string> }
+const KEY = 'project.groups';
+const cache = new TtlCache<ProjectGroups>(5_000, 1);
+export const MAX_GROUP = 60;
+
+export async function getGroups(): Promise<ProjectGroups> {
+  const hit = cache.get('all');
+  if (hit) return hit;
+  const v = await getSetting<Partial<ProjectGroups>>(KEY, {});
+  const g = { order: Array.isArray(v.order) ? v.order.map(String) : [], byProject: v.byProject && typeof v.byProject === 'object' ? v.byProject : {} };
+  cache.set('all', g);
+  return g;
+}
+
+export function cleanGroup(v: unknown): string {
+  if (v != null && typeof v !== 'string') throw new HttpError(400, 'Site group must be text');
+  const s = String(v ?? '').replace(/\s+/g, ' ').trim();
+  if (s.length > MAX_GROUP) throw new HttpError(400, `Site group must be at most ${MAX_GROUP} characters`);
+  return s;
+}
+
+/** Put a project in a site group ('' = no group). An existing group is matched without regard to case. */
+export async function setProjectGroup(projectId: string, name: string): Promise<{ before: string; after: string }> {
+  const g = await getGroups();
+  const before = g.byProject[projectId] ?? '';
+  const existing = name ? g.order.find((x) => x.toLowerCase() === name.toLowerCase()) : '';
+  const after = existing || name;
+  if (before === after) return { before, after };
+  const byProject = { ...g.byProject };
+  if (after) byProject[projectId] = after;
+  else delete byProject[projectId];
+  // keep only groups that still have a project, in their order; a new group goes last
+  const used = new Set(Object.values(byProject));
+  const order = [...g.order.filter((x) => used.has(x)), ...(after && !g.order.includes(after) ? [after] : [])];
+  await setSetting(KEY, { order, byProject });
+  cache.clear();
+  return { before, after };
+}
+
+/** The group of each project on its way to the browser. */
+export const withGroup = (p: Project, g: ProjectGroups): Project => ({ ...p, siteGroup: g.byProject[p.id] ?? '' });

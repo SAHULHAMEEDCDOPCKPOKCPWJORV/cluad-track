@@ -2,6 +2,7 @@ import { audit, body, handler, ok, requireUser } from '@/server/auth';
 import { refitProject, sanitizeProjectInput, assertCodeFree } from '@/server/projectService';
 import { assertProjectAccess, assertProjectVisible, checkPassword, forgetPassword, lockState } from '@/server/projectLock';
 import { getStore, HttpError } from '@/server/store';
+import { cleanGroup, getGroups, setProjectGroup, withGroup } from '@/server/projectGroups';
 import { clientIp, enforce, LIMITS } from '@/server/rateLimit';
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -13,7 +14,7 @@ export const GET = handler(async (_req: Request, ctx: Ctx) => {
   const store = getStore();
   const project = await store.getProject(id);
   if (!project) throw new HttpError(404, 'Project not found');
-  return ok({ project: (await lockState(u)).decorate(project), activities: await store.listActivities(id) });
+  return ok({ project: withGroup((await lockState(u)).decorate(project), await getGroups()), activities: await store.listActivities(id) });
 });
 
 export const PATCH = handler(async (req: Request, ctx: Ctx) => {
@@ -31,11 +32,16 @@ export const PATCH = handler(async (req: Request, ctx: Ctx) => {
     await store.saveProject(next);
     await store.addAudit(changed.map((k) => audit(u, { action: 'PROJECT_UPDATED', projectId: id, projectName: next.name, fieldName: k, oldValue: String(prev[k] ?? ''), newValue: String(next[k] ?? '') })));
   }
+  if ('siteGroup' in input) {
+    const { before, after } = await setProjectGroup(id, cleanGroup(input.siteGroup));
+    if (before !== after) await store.addAudit([audit(u, { action: 'PROJECT_UPDATED', projectId: id, projectName: next.name, fieldName: 'siteGroup', oldValue: before, newValue: after })]);
+  }
+  const groups = await getGroups();
   if (input.refit) {
     const r = await refitProject(u, id, input);
-    return ok({ ...r, project: (await lockState(u)).decorate(r.project) });
+    return ok({ ...r, project: withGroup((await lockState(u)).decorate(r.project), groups) });
   }
-  return ok({ project: (await lockState(u)).decorate(next) });
+  return ok({ project: withGroup((await lockState(u)).decorate(next), groups) });
 });
 
 /**
@@ -58,6 +64,7 @@ export const DELETE = handler(async (req: Request, ctx: Ctx) => {
   }
   await store.deleteProject(id);
   await forgetPassword(id);
+  await setProjectGroup(id, '');
   await store.addAudit([audit(u, { action: 'PROJECT_DELETED', projectId: id, projectName: prev.name, newValue: `Deleted with project password and signed declaration by ${u.email}` })]);
   return ok({ ok: true });
 });
