@@ -1,6 +1,6 @@
 import { audit, body, handler, ok, requireUser } from '@/server/auth';
 import { refitProject, sanitizeProjectInput, assertCodeFree } from '@/server/projectService';
-import { assertProjectAccess, checkPassword, forgetPassword, lockState } from '@/server/projectLock';
+import { assertProjectAccess, assertProjectVisible, checkPassword, forgetPassword, lockState } from '@/server/projectLock';
 import { getStore, HttpError } from '@/server/store';
 import { clientIp, enforce, LIMITS } from '@/server/rateLimit';
 
@@ -46,6 +46,7 @@ export const DELETE = handler(async (req: Request, ctx: Ctx) => {
   const u = await requireUser({ admin: true });
   await enforce([LIMITS.deleteIp, clientIp(req)]);
   const { id } = await ctx.params;
+  await assertProjectVisible(u, id);
   const store = getStore();
   const prev = await store.getProject(id);
   if (!prev) throw new HttpError(404, 'Project not found');

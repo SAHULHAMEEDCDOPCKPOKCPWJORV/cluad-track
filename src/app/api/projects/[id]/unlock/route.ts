@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { audit, body, handler, requireUser } from '@/server/auth';
-import { relockProject, unlockProject } from '@/server/projectLock';
+import { assertProjectVisible, relockProject, unlockProject } from '@/server/projectLock';
 import { getStore, HttpError } from '@/server/store';
 import { clientIp, enforce, LIMITS } from '@/server/rateLimit';
 
@@ -14,6 +14,7 @@ export const POST = handler(async (req: Request, ctx: Ctx) => {
   const u = await requireUser({ module: 'projects' });
   await enforce([LIMITS.unlockIp, clientIp(req)]);
   const { id } = await ctx.params;
+  await assertProjectVisible(u, id);
   const store = getStore();
   const project = await store.getProject(id);
   if (!project) throw new HttpError(404, 'Project not found');

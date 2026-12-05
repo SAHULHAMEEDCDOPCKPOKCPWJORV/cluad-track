@@ -43,6 +43,48 @@ async function saveLocks(next: Locks) {
   cache.clear();
 }
 
+// ───────── projects hidden from particular accounts ─────────
+// settings key "project.hiddenFrom" = { [projectId]: ["email", ...] }. A hidden project does not exist for that
+// account: it is left out of the project list, dashboards and history, and every request for it answers 404.
+// This is checked before the management bypass, so it also applies to the management account.
+const HIDDEN_KEY = 'project.hiddenFrom';
+type Hidden = Record<string, string[]>;
+const hiddenCache = new TtlCache<Hidden>(5_000, 1);
+
+export async function getHidden(): Promise<Hidden> {
+  const hit = hiddenCache.get('all');
+  if (hit) return hit;
+  const v = await getSetting<Hidden>(HIDDEN_KEY, {});
+  hiddenCache.set('all', v);
+  return v;
+}
+
+/** The project ids hidden from this email. */
+export function hiddenIdsFor(hidden: Hidden, email: string): Set<string> {
+  const e = email.trim().toLowerCase();
+  return new Set(Object.entries(hidden ?? {}).filter(([, list]) => Array.isArray(list) && list.some((x) => String(x).trim().toLowerCase() === e)).map(([id]) => id));
+}
+
+export async function isHiddenFrom(u: SessionUser, projectId: string): Promise<boolean> {
+  return hiddenIdsFor(await getHidden(), u.email).has(projectId);
+}
+
+/** Throws 404 when the project is hidden from this account (it must not learn the project exists). */
+export async function assertProjectVisible(u: SessionUser, projectId: string) {
+  if (await isHiddenFrom(u, projectId)) throw new HttpError(404, 'Project not found');
+}
+
+/** Admin: set which accounts (emails) a project is hidden from; an empty list shows it to everyone again. */
+export async function setHiddenFrom(projectId: string, emails: string[]) {
+  const next = { ...(await getHidden()) };
+  const clean = [...new Set(emails.map((e) => String(e).trim().toLowerCase()).filter(Boolean))];
+  if (clean.length) next[projectId] = clean;
+  else delete next[projectId];
+  await setSetting(HIDDEN_KEY, next);
+  hiddenCache.clear();
+  return clean;
+}
+
 // ───────── unlock cookie ─────────
 const enc = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
 
@@ -90,6 +132,7 @@ export async function isUnlocked(u: SessionUser, projectId: string, locks?: Lock
 
 /** Throws 423 (Locked) unless the project is open for this account. Call before returning or changing project data. */
 export async function assertProjectAccess(u: SessionUser, projectId: string) {
+  await assertProjectVisible(u, projectId);
   if (!(await isUnlocked(u, projectId))) throw new HttpError(423, 'This project is password protected. Enter the project password to open it.');
 }
 
@@ -102,10 +145,12 @@ export function decorate(p: Project, locks: Locks, unlocks: Unlocks): Project {
 }
 
 export async function lockState(u: SessionUser) {
-  const [locks, unlocks] = await Promise.all([getLocks(), currentUnlocks(u.id)]);
+  const [locks, unlocks, hidden] = await Promise.all([getLocks(), currentUnlocks(u.id), getHidden()]);
   const direct = bypassesProjectLock(u); // management: every project open without its password
-  const open = (id: string) => direct || !locks[id] || (!!unlocks[id] && unlocks[id].v === locks[id].at);
-  return { locks, unlocks, open, decorate: (p: Project) => (direct ? { ...p, locked: !!locks[p.id], unlocked: true } : decorate(p, locks, unlocks)) };
+  const hiddenIds = hiddenIdsFor(hidden, u.email);
+  const visible = (id: string) => !hiddenIds.has(id);
+  const open = (id: string) => visible(id) && (direct || !locks[id] || (!!unlocks[id] && unlocks[id].v === locks[id].at));
+  return { locks, unlocks, open, visible, decorate: (p: Project) => (direct ? { ...p, locked: !!locks[p.id], unlocked: true } : decorate(p, locks, unlocks)) };
 }
 
 // ───────── actions ─────────
@@ -118,6 +163,7 @@ export function checkNew(pw: unknown): string {
 
 /** Checks the password and marks the project as unlocked on the response cookie. */
 export async function unlockProject(u: SessionUser, projectId: string, password: unknown, res: NextResponse) {
+  await assertProjectVisible(u, projectId);
   const l = (await getLocks())[projectId];
   if (!l) return { ok: true, protected: false };
   const valid = typeof password === 'string' && password.length > 0 && password.length <= MAX_PASSWORD && (await bcrypt.compare(password, l.hash));

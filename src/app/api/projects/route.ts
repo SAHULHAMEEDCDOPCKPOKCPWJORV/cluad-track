@@ -9,7 +9,8 @@ export const GET = handler(async () => {
   const store = getStore();
   const [projects, summaries, lock] = await Promise.all([store.listProjects(), store.activitySummaries(), lockState(u)]);
   // A locked project shows its name and place, but no progress numbers, until its password is entered.
-  return ok({ projects: projects.map(lock.decorate), summaries: summaries.filter((s) => lock.open(s.projectId)) });
+  // A project hidden from this account is left out completely.
+  return ok({ projects: projects.filter((p) => lock.visible(p.id)).map(lock.decorate), summaries: summaries.filter((s) => lock.open(s.projectId)) });
 });
 
 export const POST = handler(async (req: Request) => {
